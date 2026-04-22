@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Habitacional - Plataforma Integrada</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Leaflet MarkerCluster CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; margin: 0; padding: 0; overflow: hidden; }
+        #map-container { height: 100%; width: 100%; z-index: 10; }
+        .leaflet-popup-content-wrapper { border-radius: 0.5rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        
+        select {
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 1em;
+        }
+        select:disabled { color: #94a3b8; cursor: not-allowed; opacity: 0.6; }
+        input[type="checkbox"] { cursor: pointer; }
+
+        .custom-cluster {
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: 700; color: white; border: 2px solid rgba(255,255,255,0.8);
+            transition: transform 0.2s ease-in-out, background-color 0.3s ease;
+        }
+        .custom-cluster:hover { transform: scale(1.1); z-index: 1000 !important; }
+        .cluster-low { width: 40px !important; height: 40px !important; margin-left: -20px; margin-top: -20px; font-size: 12px; }
+        .cluster-medium { width: 50px !important; height: 50px !important; margin-left: -25px; margin-top: -25px; font-size: 14px; }
+        .cluster-high { width: 65px !important; height: 65px !important; margin-left: -32.5px; margin-top: -32.5px; font-size: 16px; }
+        
+        .cluster-theme-validado { background-color: rgba(13, 148, 136, 0.9); box-shadow: 0 4px 10px rgba(13, 148, 136, 0.4); } 
+        .cluster-theme-pendente { background-color: rgba(217, 119, 6, 0.9); box-shadow: 0 4px 10px rgba(217, 119, 6, 0.4); } 
+        .cluster-theme-nao-declarado { background-color: rgba(225, 29, 72, 0.9); box-shadow: 0 4px 10px rgba(225, 29, 72, 0.4); } 
+        .cluster-theme-mixed { background-color: rgba(51, 65, 85, 0.9); box-shadow: 0 4px 10px rgba(51, 65, 85, 0.4); } 
+        
+        .progress-bar { transition: width 0.5s ease-out; }
+        .frame-transition { transition: width 0.4s ease-in-out; }
+        .rotate-180 { transform: rotate(180deg); }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+
+<body class="flex flex-col w-screen h-screen bg-slate-50 text-slate-800 overflow-hidden">
+
+    <!-- ==========================================
+         FRAME 0 (CABEÇALHO GERAL / LOGIN E PERFIL)
+         ========================================== -->
+    <div id="frame0" class="w-full h-14 bg-white border-b border-slate-300 shadow-sm z-[2000] shrink-0 flex items-center justify-between px-5 relative">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-black text-sm shadow-sm">DH</div>
+            <div>
+                <h1 class="text-[11px] font-black text-slate-800 tracking-tight uppercase leading-tight hidden sm:block">Dashboard Habitacional</h1>
+                <h2 class="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-tight hidden sm:block">Plataforma Integrada</h2>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <!-- Dropdown Política -->
+            <div class="flex items-center gap-2">
+                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden md:block">Política Setorial:</span>
+                <select id="select-global-politica" onchange="window.aplicarFiltroPoliticaGlobal()" class="bg-slate-50 border border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider rounded px-2 py-1.5 focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 cursor-pointer shadow-sm pr-6">
+                    <option value="todas" selected>TODAS AS POLÍTICAS</option>
+                    <option value="bpc">BPC</option>
+                    <option value="seguro_defeso">Seguro Defeso</option>
+                    <option value="enchentes">Enchentes</option>
+                </select>
+            </div>
+
+            <div class="w-px h-6 bg-slate-200 hidden sm:block"></div>
+
+            <!-- Dropdown Perfil -->
+            <div class="flex items-center gap-2">
+                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden md:block">Perfil de Acesso:</span>
+                <select id="select-global-perfil" onchange="window.aplicarPerfilAcesso()" class="bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold uppercase tracking-wider rounded px-2 py-1.5 focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 cursor-pointer shadow-sm pr-6">
+                    <option value="desenvolvedor">Desenvolvedor</option>
+                    <option value="gestor">Gestor</option>
+                    <option value="tecnico">Técnico</option>
+                    <option value="balcao">Balcão</option>
+                </select>
+            </div>
+
+            <!-- Ícone de Usuário -->
+            <div class="w-8 h-8 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center cursor-pointer hover:bg-slate-200 transition-colors">
+                <span class="text-sm opacity-70">👤</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- WRAPPER PARA OS FRAMES ORIGINAIS -->
+    <div class="flex flex-row w-full flex-1 relative overflow-hidden">
+
+        <!-- ==========================================
+             FRAME 1 (MAPA E CONTROLES)
+             ========================================== -->
+        <div id="frame1" class="relative w-[45%] h-full border-r border-slate-300 flex flex-col bg-white shrink-0 shadow-lg z-20 frame-transition">
+            
+            <div id="map-floating-controls" class="absolute top-3 left-3 z-[1000] flex flex-col gap-2 items-start max-w-[95%] transition-opacity">
+                
+                <div id="filter-checkboxes" class="bg-white/95 backdrop-blur-sm rounded-lg shadow-sm border border-slate-200 p-2 flex flex-col items-start gap-1.5 w-max">
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-teal-700 cursor-pointer whitespace-nowrap"><input type="checkbox" id="chk-validado" checked class="accent-teal-600 w-2.5 h-2.5" onchange="window.renderMarkers(); window.triggerDashboardCalculations();"> VALIDADO</label>
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-amber-600 cursor-pointer whitespace-nowrap"><input type="checkbox" id="chk-pendente" checked class="accent-amber-500 w-2.5 h-2.5" onchange="window.renderMarkers(); window.triggerDashboardCalculations();"> PENDENTE</label>
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-rose-600 cursor-pointer whitespace-nowrap"><input type="checkbox" id="chk-nao-declarado" class="accent-rose-600 w-2.5 h-2.5" onchange="window.renderMarkers(); window.triggerDashboardCalculations();"> CEPs NÃO DECLARADOS</label>
+                </div>
+
+                <div id="filter-pendencias" class="hidden bg-white/95 backdrop-blur-sm rounded-lg shadow-md border border-amber-300 p-2 flex flex-col items-start gap-1.5 w-max">
+                    <div class="flex items-center gap-1.5 mb-1 pb-1 border-b border-amber-200 w-full">
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span class="text-[10px] font-black text-amber-800 tracking-widest uppercase">Filtro de Pendentes</span>
+                    </div>
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-amber-700 cursor-pointer whitespace-nowrap">
+                        <input type="checkbox" id="chk-sem-comprovante" checked class="accent-amber-600 w-2.5 h-2.5" onchange="window.renderMarkers(); window.triggerDashboardCalculations();"> Sem Comprovante
+                    </label>
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-orange-600 cursor-pointer whitespace-nowrap">
+                        <input type="checkbox" id="chk-comp-sem-val" checked class="accent-orange-500 w-2.5 h-2.5" onchange="window.renderMarkers(); window.triggerDashboardCalculations();"> Comprovante s/ Validação
+                    </label>
+                </div>
+
+                <div class="bg-white/95 backdrop-blur-sm rounded-full shadow-sm border border-slate-200 px-2 py-1 flex flex-row items-center w-max max-w-full overflow-x-auto whitespace-nowrap mt-1">
+                    <div class="flex items-center gap-1 border-r border-slate-200 pr-1.5">
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden lg:inline-block">UF</span>
+                        <select id="uf-select" class="w-14 lg:w-16 bg-transparent text-slate-700 text-[10px] font-semibold focus:outline-none cursor-pointer truncate py-0.5"><option value="" selected disabled>Est...</option></select>
+                    </div>
+                    <div class="flex items-center gap-1 border-r border-slate-200 pr-1.5 pl-1.5">
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden lg:inline-block">Mun</span>
+                        <select id="city-select" disabled class="w-16 lg:w-24 bg-transparent text-slate-700 text-[10px] font-semibold focus:outline-none cursor-pointer truncate py-0.5 disabled:opacity-50 disabled:cursor-not-allowed"><option value="" selected disabled>Cid...</option></select>
+                    </div>
+                    <div class="flex items-center gap-1 pl-1.5 pr-0.5">
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden lg:inline-block">Bai</span>
+                        <select id="neighborhood-select" disabled class="w-16 lg:w-24 bg-transparent text-slate-700 text-[10px] font-semibold focus:outline-none cursor-pointer truncate py-0.5 disabled:opacity-50 disabled:cursor-not-allowed"><option value="" selected disabled>Bairro...</option></select>
+                    </div>
+                </div>
+            </div>
+
+            <div id="map-container"></div>
+        </div>
+
+        <!-- ==========================================
+             FRAME 3 (MENU PRINCIPAL - 20%)
+             ========================================== -->
+        <div id="frame3-original" class="w-[20%] h-full bg-white p-4 shrink-0 border-l border-slate-200 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-10 flex flex-col absolute right-0 top-0 transition-all duration-300">
+            <h2 class="text-[10px] font-bold text-slate-800 mb-2 uppercase tracking-widest">Painel Gerencial</h2>
+            <div class="h-px w-full bg-slate-200 mb-4"></div>
+            
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-menu-consulta" onclick="window.toggleView('consulta')" class="w-full text-left px-3 py-2.5 bg-indigo-50 border border-indigo-200 rounded text-[10px] font-bold text-indigo-700 uppercase tracking-wide hover:bg-indigo-100 transition-colors flex justify-between items-center shadow-sm">
+                    <span>Consulta CNEFE</span><span class="text-indigo-500">→</span>
+                </button>
+                <button id="btn-menu-pendencias" onclick="window.toggleView('pendencias')" class="w-full text-left px-3 py-2.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700 uppercase tracking-wide hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700 transition-colors flex justify-between items-center shadow-sm">
+                    <span>Pendências</span><span class="text-slate-400">→</span>
+                </button>
+                <button id="btn-menu-cruzamento" onclick="window.toggleView('cruzamento')" class="w-full text-left px-3 py-2.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-slate-700 uppercase tracking-wide hover:bg-slate-50 hover:border-slate-300 transition-colors flex justify-between items-center shadow-sm">
+                    <span>Cruzamento de Bases</span><span class="text-slate-400">→</span>
+                </button>
+                <button id="btn-menu-politicas" onclick="window.toggleView('politicas')" class="w-full text-left px-3 py-2.5 bg-blue-600 border border-blue-600 rounded text-[10px] font-bold text-white uppercase tracking-wide hover:bg-blue-700 transition-colors flex justify-between items-center shadow-sm mt-2">
+                    <span>Gestão de Políticas</span><span class="opacity-70">→</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             FRAME 2 (DASHBOARD KPI - 35%)
+             ========================================== -->
+        <div id="frame2-original" class="w-[35%] h-full border-r border-slate-200 bg-slate-50 flex flex-col shrink-0 absolute right-[20%] top-0 transition-all duration-300">
+            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                <div class="flex items-center gap-1.5 text-[9px] text-slate-400 font-bold uppercase tracking-widest"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Dados da Área Visível</div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="bg-white p-2.5 rounded border border-slate-200 shadow-sm flex flex-col justify-between h-14"><span class="text-[8px] font-bold text-slate-500 uppercase tracking-wider truncate">Média de Hab/Endereço</span><span id="kpi-media-hab" class="text-base font-black text-slate-800">0.0</span></div>
+                    <div class="bg-white p-2.5 rounded border border-rose-200 shadow-sm flex flex-col justify-between h-14"><span class="text-[8px] font-bold text-rose-600 uppercase tracking-wider truncate">Endereços sem CPF</span><span id="kpi-sem-cpf" class="text-base font-black text-rose-700">0</span></div>
+                    <div class="bg-white p-2.5 rounded border border-slate-200 shadow-sm flex flex-col justify-between h-14"><span class="text-[8px] font-bold text-slate-500 uppercase tracking-wider truncate">Densidade Populacional</span><span id="kpi-densidade" class="text-[10px] mt-1 font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded w-max">Baixa</span></div>
+                    <div class="bg-white p-2.5 rounded border border-amber-200 shadow-sm flex flex-col justify-between h-14"><span class="text-[8px] font-bold text-amber-600 uppercase tracking-wider truncate">Famílias Unipessoais</span><span id="kpi-unipessoal" class="text-base font-black text-amber-700">0</span></div>
+                </div>
+
+                <div class="h-px w-full bg-slate-200"></div>
+
+                <div>
+                    <h3 class="text-[9px] font-bold text-slate-400 mb-2.5 uppercase tracking-widest">Classificação de Áreas (%)</h3>
+                    <div class="space-y-2.5 bg-white p-3 rounded border border-slate-200 shadow-sm">
+                        <div><div class="flex justify-between text-[9px] font-semibold mb-1"><span class="text-slate-600">Áreas Urbanas</span><span id="pct-urbana" class="text-slate-800">0%</span></div><div class="w-full bg-slate-100 rounded-full h-1"><div id="bar-urbana" class="bg-slate-400 h-1 rounded-full progress-bar" style="width: 0%"></div></div></div>
+                        <div><div class="flex justify-between text-[9px] font-semibold mb-1"><span class="text-blue-600">Áreas Litorâneas</span><span id="pct-litoranea" class="text-blue-800">0%</span></div><div class="w-full bg-slate-100 rounded-full h-1"><div id="bar-litoranea" class="bg-blue-400 h-1 rounded-full progress-bar" style="width: 0%"></div></div></div>
+                        <div><div class="flex justify-between text-[9px] font-semibold mb-1"><span class="text-teal-600">Comunidades Ribeirinhas</span><span id="pct-ribeirinha" class="text-teal-800">0%</span></div><div class="w-full bg-slate-100 rounded-full h-1"><div id="bar-ribeirinha" class="bg-teal-400 h-1 rounded-full progress-bar" style="width: 0%"></div></div></div>
+                        <div><div class="flex justify-between text-[9px] font-semibold mb-1"><span class="text-orange-600">Áreas de Risco</span><span id="pct-risco" class="text-orange-800">0%</span></div><div class="w-full bg-slate-100 rounded-full h-1"><div id="bar-risco" class="bg-orange-400 h-1 rounded-full progress-bar" style="width: 0%"></div></div></div>
+                        <div><div class="flex justify-between text-[9px] font-semibold mb-1"><span class="text-rose-600">Risco Ambiental</span><span id="pct-ambiental" class="text-rose-800">0%</span></div><div class="w-full bg-slate-100 rounded-full h-1"><div id="bar-ambiental" class="bg-rose-400 h-1 rounded-full progress-bar" style="width: 0%"></div></div></div>
+                    </div>
+                </div>
+                <div class="text-left mt-2"><span id="total-visible-addresses" class="text-[9px] font-medium text-slate-400">Total na região: 0 endereços</span></div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             FRAME CONSULTA CNEFE GLOBAL (60%)
+             ========================================== -->
+        <div id="frame-consulta" class="hidden w-[60%] h-full bg-slate-50 shrink-0 flex-col absolute right-0 top-0 overflow-hidden shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-30 transition-all duration-300">
+            <div class="px-5 py-4 bg-white border-b border-slate-200 flex justify-between items-center shadow-sm z-10 shrink-0">
+                <div>
+                    <h2 class="text-lg font-black text-slate-800 tracking-tight">Consulta de Moradores e Endereços</h2>
+                    <div class="flex items-center gap-1.5 text-[9px] text-indigo-600 font-bold uppercase tracking-widest mt-0.5">
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                        <span>Pesquisa cruzada integrada ao mapa</span>
+                    </div>
+                </div>
+                <button onclick="window.toggleView('dashboard')" class="px-3 py-1.5 bg-white border border-slate-300 rounded text-[10px] font-bold text-slate-600 uppercase tracking-wide hover:bg-slate-100 transition-colors flex items-center gap-2 shadow-sm">
+                    <span>← Voltar ao Dashboard</span>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+                
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-3 shrink-0">
+                    <div class="flex justify-between items-end">
+                        <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Campos de Pesquisa (Preencha qualquer um)</label>
+                        <button onclick="window.limparBusca()" class="text-[9px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors underline">Limpar Campos</button>
+                    </div>
+                    
+                    <div class="grid grid-cols-12 gap-3">
+                        <div class="col-span-4"><select id="busca-uf" class="w-full bg-slate-50 border border-slate-200 rounded px-2 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium cursor-pointer" onchange="window.atualizarCidadesConsulta(); window.debounceBusca()"><option value="">Estado (UF) - Todos</option></select></div>
+                        <div class="col-span-4"><select id="busca-cidade" disabled class="w-full bg-slate-50 border border-slate-200 rounded px-2 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium cursor-pointer disabled:opacity-50" onchange="window.atualizarBairrosConsulta(); window.debounceBusca()"><option value="">Município - Todos</option></select></div>
+                        <div class="col-span-4"><select id="busca-bairro" disabled class="w-full bg-slate-50 border border-slate-200 rounded px-2 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium cursor-pointer disabled:opacity-50" onchange="window.voarParaBairroConsulta(); window.debounceBusca()"><option value="">Bairro - Todos</option></select></div>
+                        <div class="col-span-12"><input type="text" id="busca-endereco" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium" placeholder="Endereço, Rua, Lote ou Habitação" oninput="window.debounceBusca()"></div>
+                        <div class="col-span-7"><input type="text" id="busca-nome" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium" placeholder="Nome do Morador (Ex: Maria)" oninput="window.debounceBusca()"></div>
+                        <div class="col-span-5"><input type="text" id="busca-cpf" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 transition-all text-slate-700 font-medium" placeholder="CPF do Morador" oninput="window.debounceBusca()"></div>
+                    </div>
+                </div>
+
+                <!-- Filtros Accordion -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden">
+                    <button onclick="window.toggleMainFilters()" class="flex items-center justify-between w-full p-3 hover:bg-slate-50 transition-colors focus:outline-none">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Filtros de Situação do Cadastro</span>
+                        </div>
+                        <span id="icon-main-filters" class="text-slate-400 transform transition-transform text-xs">▼</span>
+                    </button>
+
+                    <div id="content-main-filters" class="hidden p-3 pt-0 border-t border-slate-100">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+                            <div class="border border-slate-100 rounded-md bg-white">
+                                <div class="flex items-center justify-between p-2.5 cursor-pointer hover:bg-slate-50 transition-colors" onclick="window.toggleSubFilter('sub-val', 'icon-val')">
+                                    <label class="flex items-center gap-1.5 text-[10px] font-bold text-teal-600 cursor-pointer w-full" onclick="event.stopPropagation()">
+                                        <input type="checkbox" id="chk-cons-validado" checked class="accent-teal-500 w-3 h-3 rounded-sm" onchange="window.toggleGroupChecks(this, 'grp-val'); window.debounceBusca()"> VALIDADO
+                                    </label>
+                                    <span id="icon-val" class="text-slate-400 transform transition-transform text-[9px]">▼</span>
+                                </div>
+                                <div id="sub-val" class="hidden flex-col gap-2 px-3 pb-3 pt-1 border-t border-slate-50 bg-slate-50/50">
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-val-comp" class="accent-teal-500 w-2.5 h-2.5 grp-val" checked onchange="window.checkParent('chk-cons-validado', 'grp-val'); window.debounceBusca()"> Comprovante Residência</label>
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-val-auto" class="accent-teal-500 w-2.5 h-2.5 grp-val" checked onchange="window.checkParent('chk-cons-validado', 'grp-val'); window.debounceBusca()"> Autodeclaração Assinada</label>
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-val-visita" class="accent-teal-500 w-2.5 h-2.5 grp-val" checked onchange="window.checkParent('chk-cons-validado', 'grp-val'); window.debounceBusca()"> Visita ao local</label>
+                                </div>
+                            </div>
+
+                            <div class="border border-slate-100 rounded-md bg-white">
+                                <div class="flex items-center justify-between p-2.5 cursor-pointer hover:bg-slate-50 transition-colors" onclick="window.toggleSubFilter('sub-pen', 'icon-pen')">
+                                    <label class="flex items-center gap-1.5 text-[10px] font-bold text-amber-600 cursor-pointer w-full" onclick="event.stopPropagation()">
+                                        <input type="checkbox" id="chk-cons-pendente" checked class="accent-amber-500 w-3 h-3 rounded-sm" onchange="window.toggleGroupChecks(this, 'grp-pen'); window.debounceBusca()"> PENDENTE
+                                    </label>
+                                    <span id="icon-pen" class="text-slate-400 transform transition-transform text-[9px]">▼</span>
+                                </div>
+                                <div id="sub-pen" class="hidden flex-col gap-2 px-3 pb-3 pt-1 border-t border-slate-50 bg-slate-50/50">
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-pen-sem" class="accent-amber-400 w-2.5 h-2.5 grp-pen" checked onchange="window.checkParent('chk-cons-pendente', 'grp-pen'); window.debounceBusca()"> Sem comprovante</label>
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-pen-comp" class="accent-amber-400 w-2.5 h-2.5 grp-pen" checked onchange="window.checkParent('chk-cons-pendente', 'grp-pen'); window.debounceBusca()"> Comprovante pendente</label>
+                                </div>
+                            </div>
+
+                            <div class="border border-slate-100 rounded-md bg-white">
+                                <div class="flex items-center justify-between p-2.5 cursor-pointer hover:bg-slate-50 transition-colors" onclick="window.toggleSubFilter('sub-nao', 'icon-nao')">
+                                    <label class="flex items-center gap-1.5 text-[10px] font-bold text-rose-600 cursor-pointer w-full" onclick="event.stopPropagation()">
+                                        <input type="checkbox" id="chk-cons-nao-vinculado" class="accent-rose-500 w-3 h-3 rounded-sm" onchange="window.debounceBusca()"> NÃO VINCULADO
+                                    </label>
+                                    <span id="icon-nao" class="text-slate-400 transform transition-transform text-[9px]">▼</span>
+                                </div>
+                                <div id="sub-nao" class="hidden flex-col gap-1.5 px-3 pb-3 pt-2 border-t border-slate-50 bg-slate-50/50">
+                                    <span class="text-[8px] text-slate-500 leading-tight font-medium">Endereços declarados mas não confirmados geograficamente.</span>
+                                </div>
+                            </div>
+
+                            <div class="border border-slate-100 rounded-md bg-white">
+                                <div class="flex items-center justify-between p-2.5 cursor-pointer hover:bg-slate-50 transition-colors" onclick="window.toggleSubFilter('sub-sem', 'icon-sem')">
+                                    <label class="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 cursor-pointer w-full" onclick="event.stopPropagation()">
+                                        <input type="checkbox" id="chk-cons-sem-endereco" class="accent-slate-400 w-3 h-3 rounded-sm" onchange="window.toggleGroupChecks(this, 'grp-sem'); window.debounceBusca()"> SEM ENDEREÇO
+                                    </label>
+                                    <span id="icon-sem" class="text-slate-400 transform transition-transform text-[9px]">▼</span>
+                                </div>
+                                <div id="sub-sem" class="hidden flex-col gap-2 px-3 pb-3 pt-1 border-t border-slate-50 bg-slate-50/50">
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-sem-com" class="accent-slate-400 w-2.5 h-2.5 grp-sem" checked onchange="window.checkParent('chk-cons-sem-endereco', 'grp-sem'); window.debounceBusca()"> Reg. em outras bases</label>
+                                    <label class="flex items-center gap-1.5 text-[9px] font-medium text-slate-600 cursor-pointer"><input type="checkbox" id="chk-sem-sem" class="accent-slate-400 w-2.5 h-2.5 grp-sem" checked onchange="window.checkParent('chk-cons-sem-endereco', 'grp-sem'); window.debounceBusca()"> Sem registros</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between mt-1 shrink-0">
+                    <span id="consulta-resultados-label" class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Aguardando filtros...</span>
+                </div>
+
+                <div id="consulta-list" class="pb-10">
+                    <div class="flex flex-col items-center justify-center py-10 opacity-50 bg-white border border-slate-200 rounded-lg shadow-sm">
+                        <div class="text-4xl mb-2">🔎</div>
+                        <div class="text-sm font-bold text-slate-500">Utilize os campos acima para filtrar a base</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ==========================================
+             FRAME PENDÊNCIAS E VALIDAÇÃO (60%) 
+             ========================================== -->
+        <div id="frame-pendencias" class="hidden w-[60%] h-full bg-slate-50 shrink-0 flex-col relative overflow-hidden absolute right-0 top-0 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-30 transition-all duration-300">
+            
+            <div id="pendencias-conteudo-lista" class="flex flex-col h-full w-full absolute inset-0 bg-slate-50 transition-opacity">
+                <div class="px-5 py-4 bg-white border-b border-slate-200 flex justify-between items-center shadow-sm z-10 shrink-0">
+                    <div>
+                        <h2 id="titulo-pendencias" class="text-lg font-black text-slate-800 tracking-tight">Gestão de Pendências</h2>
+                        <div class="flex items-center gap-1.5 text-[9px] text-amber-600 font-bold uppercase tracking-widest mt-0.5">
+                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                            <span id="subtitulo-pendencias">Sincronizado com os itens visíveis no mapa</span>
+                        </div>
+                    </div>
+                    <button id="btn-voltar-pendencias" onclick="window.toggleView('dashboard')" class="px-3 py-1.5 bg-white border border-slate-300 rounded text-[10px] font-bold text-slate-600 uppercase tracking-wide hover:bg-slate-100 transition-colors flex items-center gap-2 shadow-sm">
+                        <span>← Voltar ao Dashboard</span>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+                    <div class="bg-amber-100/50 border border-amber-200 rounded-lg p-4 flex justify-between items-center shrink-0">
+                        <div>
+                            <span id="pendencias-total-label" class="block text-[10px] font-bold text-amber-700 uppercase tracking-widest">Total Visível Filtrado</span>
+                            <span class="block text-xs text-amber-600 font-medium mt-1">Registros requerendo atenção na tela atual</span>
+                        </div>
+                        <div class="text-3xl font-black text-amber-700" id="pendencias-total-count">0</div>
+                    </div>
+
+                    <div id="controles-lista-pendencias" class="flex items-center justify-between mt-2 mb-1 shrink-0">
+                        <div class="flex items-center gap-2"><span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Listagem Detalhada</span></div>
+                        <select id="select-arranjo" onchange="window.triggerDashboardCalculations()" class="bg-white border border-slate-200 text-slate-600 text-[9px] font-bold uppercase tracking-wider rounded px-2 py-1 outline-none shadow-sm cursor-pointer hover:border-slate-300">
+                            <option value="construcoes" selected>Agrupar por: Construções</option>
+                            <option value="habitacoes">Agrupar por: Habitações (Aptos/Casas)</option>
+                            <option value="pessoas">Agrupar por: Pessoas Físicas</option>
+                        </select>
+                    </div>
+                    <div class="h-px w-full bg-slate-200 mb-1 shrink-0"></div>
+
+                    <div id="pendencias-list" class="flex flex-col gap-2 pb-10">
+                        <!-- Preenchido via Javascript -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- VALIDAÇÃO SUB-VIEW -->
+            <div id="pendencias-conteudo-validacao" class="hidden flex-col h-full w-full absolute inset-0 bg-slate-50 z-30 transition-opacity overflow-y-auto">
+                <div class="px-5 py-4 bg-white border-b border-slate-200 flex justify-between items-center shadow-sm shrink-0">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800 tracking-tight">Validação de Comprovante</h2>
+                        <div class="flex items-center gap-1.5 text-[9px] text-orange-600 font-bold uppercase tracking-widest mt-0.5">
+                            Análise individual de registro
+                        </div>
+                    </div>
+                    <button onclick="window.fecharValidacao()" class="px-3 py-1.5 bg-white border border-slate-300 rounded text-[10px] font-bold text-slate-600 uppercase tracking-wide hover:bg-slate-100 transition-colors flex items-center gap-2 shadow-sm">
+                        <span>← Voltar à Lista</span>
+                    </button>
+                </div>
+
+                <div class="p-5 flex flex-col gap-4">
+                    <div class="flex gap-4 h-[280px]">
+                        <div class="flex-1 flex flex-col gap-4">
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm flex-1">
+                                <h4 class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">Dados do Cidadão</h4>
+                                <div id="val-nome" class="text-lg font-black text-slate-800 flex items-center gap-2">👤 Nome do Cidadão</div>
+                                <div id="val-cpf" class="text-xs font-mono text-slate-500 mt-2 bg-slate-100 p-1.5 rounded inline-block">CPF: ***.***.***-**</div>
+                            </div>
+                            <div class="p-4 bg-white border border-slate-200 rounded-lg shadow-sm flex-1">
+                                <h4 class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">Endereço Declarado</h4>
+                                <div id="val-endereco" class="text-sm font-semibold text-slate-700">📍 Endereço completo aqui</div>
+                            </div>
+                        </div>
+                        <div class="w-1/2 border border-slate-200 rounded-lg bg-white shadow-sm flex items-center justify-center p-3">
+                            <div class="w-full h-full bg-slate-50 border-2 border-dashed border-slate-300 rounded flex flex-col items-center justify-center text-slate-400">
+                                <span class="text-4xl mb-3 opacity-50">📄</span>
+                                <span class="text-xs font-bold uppercase tracking-widest">[ Imagem do Comprovante ]</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="val-action-buttons" class="mt-2 flex gap-4">
+                        <button onclick="window.confirmarValidacao()" class="flex-1 bg-emerald-500 text-white font-black py-3.5 rounded-lg hover:bg-emerald-600 shadow-md transition-all text-sm uppercase tracking-wider flex items-center justify-center gap-2">
+                            ✅ Validar Comprovante
+                        </button>
+                        <button onclick="window.rejeitarValidacao()" class="flex-1 bg-white border border-rose-200 text-rose-600 font-black py-3.5 rounded-lg hover:bg-rose-50 shadow-sm transition-all text-sm uppercase tracking-wider flex items-center justify-center gap-2">
+                            ✖️ Rejeitar
+                        </button>
+                    </div>
+
+                    <div id="val-rejeicao-panel" class="hidden mt-2 p-5 bg-rose-50 border border-rose-200 rounded-lg shadow-sm">
+                        <div class="text-[10px] font-bold text-rose-700 uppercase tracking-widest mb-1">Motivo: Comprovante Inválido</div>
+                        <div class="text-sm font-semibold text-slate-700 mb-4">Selecione o canal para notificar o cidadão:</div>
+                        <div id="val-rejeicao-canais" class="grid grid-cols-2 md:grid-cols-3 gap-2 mb-4"></div>
+                        <div class="flex justify-end gap-2 items-center border-t border-rose-100 pt-4">
+                            <button onclick="window.cancelarRejeicao()" class="px-4 py-2 bg-white border border-slate-200 text-slate-500 rounded text-[10px] font-bold uppercase hover:bg-slate-100 transition-colors">Cancelar</button>
+                            <button id="btn-confirmar-rejeicao" onclick="window.enviarNotificacaoRejeicao()" class="hidden px-5 py-2 bg-rose-500 text-white rounded text-[10px] font-bold uppercase tracking-wider hover:bg-rose-600 shadow-sm">Enviar Notificação</button>
+                        </div>
+                    </div>
+
+                    <div id="val-feedback-panel" class="hidden mt-4 p-5 rounded-lg flex flex-col items-center justify-center gap-3"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             FRAME CRUZAMENTO DE BASES (60%)
+             ========================================== -->
+        <div id="frame-cruzamento" class="hidden w-[60%] h-full bg-slate-50 shrink-0 flex-col absolute right-0 top-0 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-40 transition-all duration-300">
+            <div class="px-6 py-4 bg-white border-b border-slate-200 flex justify-between items-center shadow-sm z-10 shrink-0">
+                <div>
+                    <h2 class="text-lg font-bold text-indigo-700">Processamento em Lote</h2>
+                    <div class="text-[10px] text-slate-500 font-medium mt-1">Importação, validação e higienização de bases</div>
+                </div>
+                <button onclick="window.toggleView('dashboard')" class="px-4 py-2 bg-white border border-slate-300 rounded text-[10px] font-bold text-slate-600 uppercase hover:bg-slate-50 transition-colors flex items-center gap-2">← Voltar</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6 flex flex-col gap-6" id="cruz-main-content">
+                <!-- PASSO 1: UPLOAD -->
+                <div id="cruz-step-1" class="flex flex-col h-full items-center justify-center expand-panel">
+                    <div class="text-center max-w-lg">
+                        <div class="w-full bg-white border-2 border-dashed border-indigo-400 rounded-xl p-10 cursor-pointer hover:bg-indigo-50 transition-colors shadow-sm" onclick="window.simularUpload()">
+                            <div class="text-5xl text-indigo-500 mb-4">☁️</div>
+                            <h3 class="text-lg font-bold text-slate-800 mb-2">Arraste e solte sua base de dados aqui</h3>
+                            <p class="text-xs text-slate-500 mb-4">Arquivos suportados: .CSV, .XLSX, .TXT</p>
+                            <button class="bg-indigo-600 text-white px-6 py-2.5 rounded font-bold text-xs hover:bg-indigo-700 transition-colors">Procurar Arquivo</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASSO 2: ESCOLHER AÇÃO -->
+                <div id="cruz-step-2" class="hidden flex-col expand-panel">
+                    <div class="bg-white p-5 rounded-lg border border-slate-200 shadow-sm mb-5 flex items-center justify-between">
+                        <div class="flex items-center gap-3"><div class="text-3xl text-emerald-500">📄</div><div><div class="text-sm font-bold text-slate-800" id="cruz-filename">base_dados.csv</div><div class="text-[10px] text-slate-500">Leitura concluída com sucesso.</div></div></div>
+                        <button onclick="window.resetarCruzamento()" class="text-[10px] text-rose-500 font-bold hover:underline">Cancelar arquivo</button>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-700 mb-4">O que você deseja fazer com estes dados?</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-white border border-slate-200 p-5 rounded-lg shadow-sm hover:border-indigo-400 cursor-pointer group" onclick="window.prepararCruzamento('enriquecimento')"><h4 class="font-bold text-slate-800 group-hover:text-indigo-600">🔍 Encontrar Endereços</h4></div>
+                        <div class="bg-white border border-slate-200 p-5 rounded-lg shadow-sm hover:border-emerald-500 cursor-pointer group" onclick="window.prepararCruzamento('validacao')"><h4 class="font-bold text-slate-800 group-hover:text-emerald-600">✅ Auditoria e Validação</h4></div>
+                        <div class="bg-white border border-slate-200 p-5 rounded-lg shadow-sm hover:border-rose-500 cursor-pointer group col-span-1 md:col-span-2" onclick="window.prepararCruzamento('exclusao')"><h4 class="font-bold text-slate-800 group-hover:text-rose-600">🗑️ Higienização e Exclusão</h4></div>
+                    </div>
+                </div>
+
+                <!-- PASSO 3: PREVIEW E EXECUÇÃO -->
+                <div id="cruz-step-3" class="hidden flex-col expand-panel h-full">
+                    <div class="flex justify-between items-center mb-4"><div><h3 class="text-sm font-bold text-slate-800" id="cruz-preview-title">Resumo da Operação</h3></div><button onclick="window.voltarStepCruzamento()" class="text-[10px] font-bold text-slate-500 border border-slate-300 bg-white px-3 py-1.5 rounded hover:bg-slate-100">Trocar Ação</button></div>
+                    <div class="grid grid-cols-3 gap-3 mb-5" id="cruz-kpis"></div>
+                    <div class="flex-1 bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden flex flex-col mb-4"><div class="overflow-y-auto p-0" id="cruz-table-preview"></div></div>
+                    <div class="flex justify-end gap-3 mt-auto shrink-0 bg-white p-4 border border-slate-200 rounded-lg shadow-sm"><button id="btn-executar-cruz" class="px-6 py-2.5 bg-indigo-600 text-white font-bold text-[11px] rounded hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2"><span id="lbl-executar-cruz">Confirmar e Aplicar Mudanças</span></button></div>
+                </div>
+
+                <!-- PASSO 4: FEEDBACK DE SUCESSO -->
+                <div id="cruz-step-4" class="hidden flex-col h-full items-center justify-center expand-panel">
+                    <div class="bg-white p-8 rounded-xl border border-slate-200 shadow-sm text-center max-w-sm"><div class="text-5xl text-emerald-500 mb-4">✔️</div><h3 class="text-lg font-bold text-slate-800 mb-2">Processamento Concluído!</h3><div class="flex flex-col gap-3 mt-6"><button onclick="window.toggleView('dashboard')" class="w-full px-4 py-2.5 bg-indigo-600 text-white text-[11px] font-bold rounded hover:bg-indigo-700 transition-colors">Ver Alterações no Mapa</button></div></div>
+                </div>
+
+                <div id="cruz-loader" class="hidden h-full flex-col items-center justify-center"><div class="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3"></div><span class="text-xs font-bold text-indigo-600 uppercase tracking-widest" id="cruz-loader-text">Aguarde...</span></div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             FRAME GESTÃO DE POLÍTICAS PÚBLICAS
+             ========================================== -->
+        <div id="frame-politicas" class="hidden w-[60%] h-full bg-slate-50 shrink-0 flex-col absolute right-0 top-0 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-40 transition-all duration-300">
+            <!-- Header -->
+            <div class="px-6 py-4 bg-white border-b border-slate-200 flex justify-between items-center shadow-sm z-10 shrink-0">
+                <div>
+                    <h2 class="text-lg font-bold text-blue-700">Gestão de Políticas Públicas</h2>
+                    <div class="text-[10px] text-slate-500 font-medium mt-1">Planejamento e alocação de recursos habitacionais</div>
+                </div>
+                <button onclick="window.toggleView('dashboard')" class="px-4 py-2 bg-white border border-slate-300 rounded text-[10px] font-bold text-slate-600 uppercase hover:bg-slate-50 transition-colors flex items-center gap-2">← Voltar</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-4 relative">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between shrink-0 gap-4">
+                    <div class="flex-1 w-full">
+                        <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Selecione a Política Ativa</label>
+                        <select id="select-politica" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 font-bold text-slate-700 cursor-pointer" onchange="window.carregarPolitica()">
+                            <!-- Preenchido via JS -->
+                        </select>
+                    </div>
+                    <button onclick="window.abrirModalNovaPolitica()" class="px-4 py-2 bg-blue-600 text-white font-bold text-xs rounded hover:bg-blue-700 transition-colors shadow-sm whitespace-nowrap sm:mt-4 w-full sm:w-auto">
+                        + Nova Política
+                    </button>
+                </div>
+
+                <!-- Detalhes da Política Selecionada -->
+                <div id="painel-detalhes-politica" class="hidden flex-col gap-4">
+                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-200 flex justify-between items-center shrink-0">
+                        <div>
+                            <h3 class="text-md font-bold text-blue-800" id="lbl-politica-nome">Nome da Política</h3>
+                            <p class="text-xs text-blue-600 mt-1" id="lbl-politica-desc">Descrição</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="block text-2xl font-black text-blue-700" id="lbl-politica-count">0</span>
+                            <span class="block text-[9px] uppercase text-blue-500 font-bold">Inscritos / Elegíveis</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden mb-10">
+                         <div class="bg-slate-100 p-2 border-b border-slate-200 text-[9px] font-bold text-slate-500 uppercase tracking-widest flex items-center justify-between">
+                             <span>Cidadãos Vinculados (Visíveis no Mapa)</span>
+                             <span class="text-blue-600" id="lbl-req-obrigatorios">Requisitos: Validação de Endereço</span>
+                         </div>
+                         <div id="lista-politica-cidadaos" class="overflow-y-auto p-0 flex flex-col">
+                             <!-- Injetado via JS -->
+                         </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="painel-politica-vazio" class="flex flex-col items-center justify-center py-12 opacity-50 bg-white border border-slate-200 rounded-xl shadow-sm h-full">
+                    <div class="text-5xl mb-4">🏛️</div>
+                    <div class="text-sm font-bold text-slate-500">Selecione uma política para ver os cidadãos elegíveis.</div>
+                </div>
+                
+                <!-- Modal Nova Política -->
+                <div id="modal-nova-politica" class="hidden absolute inset-0 bg-slate-900/40 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+                    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden animate-[fadeInDown_0.2s_ease-out]">
+                        <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                            <h3 class="font-bold text-slate-800 text-base">Criar Nova Política Pública</h3>
+                            <button onclick="window.fecharModalNovaPolitica()" class="text-slate-400 hover:text-rose-500 font-bold text-lg">×</button>
+                        </div>
+                        <div class="p-5 flex flex-col gap-4">
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Nome da Política</label>
+                                <input type="text" id="nova-pol-nome" class="w-full bg-white border border-slate-300 rounded px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-200 outline-none" placeholder="Ex: Auxílio Enchente 2026">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Público-Alvo (Filtro Base)</label>
+                                <select id="nova-pol-alvo" class="w-full bg-white border border-slate-300 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none cursor-pointer">
+                                    <option value="todos">Todos os Cidadãos</option>
+                                    <option value="risco">Famílias em Áreas de Risco</option>
+                                    <option value="pendentes">Cadastros Pendentes / Sem Comprovante</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Requisitos Obrigatórios para o Cidadão</label>
+                                <div class="flex flex-col gap-2 bg-slate-50 p-3 rounded border border-slate-200">
+                                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"><input type="checkbox" class="req-chk accent-blue-600 w-3.5 h-3.5" value="Comprovante de Residência Atualizado"> Comprovante de Residência Atualizado</label>
+                                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"><input type="checkbox" class="req-chk accent-blue-600 w-3.5 h-3.5" value="Autodeclaração Assinada"> Autodeclaração Assinada</label>
+                                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"><input type="checkbox" class="req-chk accent-blue-600 w-3.5 h-3.5" value="Visita In Loco (Assistente Social)"> Visita In Loco (Assistente Social)</label>
+                                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"><input type="checkbox" class="req-chk accent-blue-600 w-3.5 h-3.5" value="Validação Biométrica / Gov.br"> Validação Biométrica / Gov.br</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+                            <button onclick="window.fecharModalNovaPolitica()" class="px-4 py-2 bg-white border border-slate-300 text-slate-600 text-xs font-bold rounded hover:bg-slate-100">Cancelar</button>
+                            <button onclick="window.salvarNovaPolitica()" class="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 shadow-sm">Salvar Política</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div> <!-- FIM DO WRAPPER DE FRAMES -->
+
+    <!-- SCRIPT GERAL UNIFICADO -->
+    <script>
+        // ==========================================
+        // 1. VARIÁVEIS GLOBAIS SEGURAS E DICIONÁRIOS
+        // ==========================================
+        window.geoDicionario = { 'urbana': 'Urbana', 'litoranea': 'Litorânea', 'ribeirinha': 'Ribeirinha', 'risco': 'Risco', 'risco_ambiental': 'Risco Amb.' };
+        window.CANAIS_COMUNICACAO = ["SMS", "WHATSAPP", "E-MAIL", "CAIXA GOV", "LIGAÇÃO AUTOMÁTICA", "CARTA COM CODIFICAÇÃO", "CARTA DE COMPARECIMENTO"];
+        window.stateSolicitacoes = {}; 
+        window.selectedRecords = new Set();
+        window.currentGlobalMatches = new Set();
+        window.currentView = 'dashboard';
+        window.detailMode = { active: false, ptId: null, habId: null };
+        window.cruzamentoAtivo = null;
+        window.currentValidationItemId = null;
+        window.allMarkersData = []; 
+
+        // Políticas Públicas Default
+        window.politicas = [
+            { id: 1, nome: "Regularização Fundiária - Centro", alvo: "todos", requisitos: ["Comprovante de Residência Atualizado", "Visita In Loco (Assistente Social)"] },
+            { id: 2, nome: "Apoio a Áreas de Risco Ambiental", alvo: "risco", requisitos: ["Autodeclaração Assinada"] }
+        ];
+
+        let seed = 123456789; 
+        function rnd() { seed=(seed*1664525+1013904223)%4294967296; return seed/4294967296; }
+
+        const geoDatabase = {
+            'SP': { name: 'São Paulo', lat: -23.55, lng: -46.63, zoom: 7, cities: { 'sao_paulo': { name: 'São Paulo', lat: -23.55, lng: -46.63, zoom: 12, neighborhoods: { 'centro': { name: 'Centro Histórico', lat: -23.54, lng: -46.63, zoom: 16 }, 'pinheiros': { name: 'Pinheiros', lat: -23.56, lng: -46.69, zoom: 16 }}}, 'campinas': { name: 'Campinas', lat: -22.90, lng: -47.06, zoom: 12, neighborhoods: { 'cambui': { name: 'Cambuí', lat: -22.89, lng: -47.05, zoom: 16 }, 'barao': { name: 'Barão Geraldo', lat: -22.82, lng: -47.08, zoom: 16 }}}}},
+            'RJ': { name: 'Rio de Janeiro', lat: -22.90, lng: -43.17, zoom: 7, cities: { 'rio_de_janeiro': { name: 'Rio de Janeiro', lat: -22.90, lng: -43.17, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -22.90, lng: -43.17, zoom: 16 }, 'copacabana': { name: 'Copacabana', lat: -22.97, lng: -43.18, zoom: 16 }}}, 'niteroi': { name: 'Niterói', lat: -22.88, lng: -43.10, zoom: 12, neighborhoods: { 'icaraí': { name: 'Icaraí', lat: -22.90, lng: -43.10, zoom: 16 }}}}},
+            'MG': { name: 'Minas Gerais', lat: -19.91, lng: -43.93, zoom: 7, cities: { 'belo_horizonte': { name: 'Belo Horizonte', lat: -19.91, lng: -43.93, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -19.91, lng: -43.93, zoom: 16 }, 'savassi': { name: 'Savassi', lat: -19.93, lng: -43.93, zoom: 16 }}}, 'uberlandia': { name: 'Uberlândia', lat: -18.91, lng: -48.27, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -18.91, lng: -48.27, zoom: 16 } }}}},
+            'PR': { name: 'Paraná', lat: -25.42, lng: -49.27, zoom: 7, cities: { 'curitiba': { name: 'Curitiba', lat: -25.42, lng: -49.27, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -25.43, lng: -49.27, zoom: 16 }, 'batel': { name: 'Batel', lat: -25.44, lng: -49.28, zoom: 16 }}}, 'londrina': { name: 'Londrina', lat: -23.31, lng: -51.16, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -23.31, lng: -51.16, zoom: 16 } }}}},
+            'RS': { name: 'Rio Grande do Sul', lat: -30.03, lng: -51.23, zoom: 7, cities: { 'porto_alegre': { name: 'Porto Alegre', lat: -30.03, lng: -51.23, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -30.03, lng: -51.23, zoom: 16 }, 'moinhos': { name: 'Moinhos de Vento', lat: -30.02, lng: -51.20, zoom: 16 } }}}},
+            'BA': { name: 'Bahia', lat: -12.97, lng: -38.50, zoom: 7, cities: { 'salvador': { name: 'Salvador', lat: -12.97, lng: -38.50, zoom: 12, neighborhoods: { 'pelourinho': { name: 'Pelourinho', lat: -12.97, lng: -38.50, zoom: 16 }, 'barra': { name: 'Barra', lat: -13.00, lng: -38.52, zoom: 16 } }}}},
+            'PE': { name: 'Pernambuco', lat: -8.04, lng: -34.87, zoom: 7, cities: { 'recife': { name: 'Recife', lat: -8.04, lng: -34.87, zoom: 12, neighborhoods: { 'boa_viagem': { name: 'Boa Viagem', lat: -8.11, lng: -34.89, zoom: 16 }, 'centro': { name: 'Centro', lat: -8.05, lng: -34.87, zoom: 16 } }}}},
+            'CE': { name: 'Ceará', lat: -3.71, lng: -38.52, zoom: 7, cities: { 'fortaleza': { name: 'Fortaleza', lat: -3.71, lng: -38.52, zoom: 12, neighborhoods: { 'aldeota': { name: 'Aldeota', lat: -3.73, lng: -38.50, zoom: 16 }, 'centro': { name: 'Centro', lat: -3.72, lng: -38.52, zoom: 16 } }}}},
+            'AM': { name: 'Amazonas', lat: -3.11, lng: -60.02, zoom: 5, cities: { 'manaus': { name: 'Manaus', lat: -3.11, lng: -60.02, zoom: 12, neighborhoods: { 'centro': { name: 'Centro', lat: -3.13, lng: -60.02, zoom: 16 } }}}},
+            'DF': { name: 'Distrito Federal', lat: -15.79, lng: -47.86, zoom: 9, cities: { 'brasilia': { name: 'Brasília', lat: -15.79, lng: -47.86, zoom: 12, neighborhoods: { 'plano_piloto': { name: 'Plano Piloto', lat: -15.79, lng: -47.88, zoom: 16 }}}}}
+        };
+
+        const map = L.map('map-container',{zoomControl:false}).setView([-14.235,-51.925],4); 
+        L.control.zoom({position:'bottomright'}).addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(map);
+
+        // ==========================================
+        // 2. GERAÇÃO DE DADOS MOCK (CNEFE)
+        // ==========================================
+        const nomesMock = ["Ana Silva", "Carlos Santos", "Maria Oliveira", "João Souza", "Fernanda Lima", "Paulo Costa", "Juliana Pereira", "Lucas Rodrigues", "Camila Alves", "Marcos Carvalho", "Rafael Teixeira", "Bruna Mendes", "Thiago Rocha", "Amanda Castro", "Pedro Henrique", "Roberto Alves", "Julio Cesar", "Mariana Rios"];
+        
+        window.genData = function(lC, lN, n, rad, adr, uf, cid, bai) {
+            for(let i=0;i<n;i++){
+                let pop=rnd()<0.6?1:(rnd()<0.8?Math.floor(rnd()*4)+2:Math.floor(rnd()*44)+7); let stR=rnd(); let st=stR<0.4?'validado':(stR<0.8?'pendente':'nao_declarado');
+                let hbs=[]; let isH=pop<=6; let rP=pop; let aC=1; let and=1;
+                while(rP>0){ let sP=isH?pop:Math.min(rP,Math.floor(rnd()*4)+1); let pes=[];
+                    for(let j=0;j<sP;j++){ let pt=null, rj=false; if(st==='validado')pt='comprovante_residencia'; if(st==='pendente'){pt=rnd()<0.5?'sem_comprovante':'comprovante_sem_validacao'; rj=pt==='comprovante_sem_validacao'&&rnd()<0.2;} pes.push({nome:nomesMock[Math.floor(rnd()*nomesMock.length)]+" "+Math.floor(100+rnd()*899), cpf:'***.'+Math.floor(100+rnd()*899)+'.***-**', pendenciaType:pt, rejeitado:rj}); }
+                    hbs.push({complemento:isH?'Casa Unifamiliar':`Apt ${and*100+aC}`, pessoas:pes}); rP-=sP; aC++; if(aC>4){aC=1;and++;} if(isH)break;
+                }
+                let hs=false, hc=false; if(st==='pendente')hbs.forEach(h=>h.pessoas.forEach(p=>{if(p.pendenciaType==='sem_comprovante')hs=true;if(p.pendenciaType==='comprovante_sem_validacao')hc=true;}));
+                
+                // --- DISTRIBUIÇÃO ALEATÓRIA NAS POLÍTICAS GLOBAIS (SOBREPOSTAS OU ÚNICAS) ---
+                let pols = []; let randPol = rnd();
+                if(randPol < 0.45) pols.push('bpc');
+                if(randPol > 0.25 && randPol < 0.75) pols.push('seguro_defeso');
+                if(randPol > 0.55) pols.push('enchentes');
+                if(pols.length === 0) pols.push('bpc'); // Garante que pertença a pelo menos uma
+                
+                window.allMarkersData.push({id:window.allMarkersData.length, lat:lC+rad*Math.sqrt(rnd())*Math.cos(rnd()*2*Math.PI), lng:lN+rad*Math.sqrt(rnd())*Math.sin(rnd()*2*Math.PI), population:pop, status:st, geoContext: (rnd() < 0.2 ? 'risco' : 'urbana'), hasSemComp:hs, hasCompSemVal:hc, habitacoes:hbs, address:`${adr}, Lote ${Math.floor(rnd()*100)+1}`, uf:uf, cidadeKey:cid, bairroKey:bai, isSemEndereco:false, politicasGlobais: pols});
+            }
+        }
+        
+        // Povoando todo o Brasil
+        window.genData(-23.55,-46.63, 600, 0.15, 'Rua SP', 'SP', 'sao_paulo', 'centro'); 
+        window.genData(-23.56,-46.69, 400, 0.05, 'Pinheiros', 'SP', 'sao_paulo', 'pinheiros'); 
+        window.genData(-22.90,-43.17, 500, 0.12, 'Rua RJ', 'RJ', 'rio_de_janeiro', 'centro');
+        window.genData(-19.91,-43.93, 400, 0.08, 'Rua MG', 'MG', 'belo_horizonte', 'centro');
+        window.genData(-25.42,-49.27, 400, 0.08, 'Rua PR', 'PR', 'curitiba', 'centro');
+        window.genData(-30.03,-51.23, 400, 0.05, 'Rua RS', 'RS', 'porto_alegre', 'centro');
+        window.genData(-12.97,-38.50, 400, 0.10, 'Rua BA', 'BA', 'salvador', 'pelourinho');
+        window.genData(-8.04, -34.87, 400, 0.10, 'Rua PE', 'PE', 'recife', 'centro');
+        window.genData(-3.71, -38.52, 400, 0.10, 'Rua CE', 'CE', 'fortaleza', 'centro');
+        window.genData(-3.11, -60.02, 300, 0.15, 'Rua AM', 'AM', 'manaus', 'centro');
+        window.genData(-15.79,-47.86, 400, 0.10, 'Quadra DF', 'DF', 'brasilia', 'plano_piloto');
+
+        // Dados sem endereço
+        for(let i=0;i<100;i++) {
+            let pols = []; let randPol = rnd();
+            if(randPol < 0.5) pols.push('bpc'); else pols.push('enchentes');
+            window.allMarkersData.push({id:window.allMarkersData.length, lat:null, lng:null, population:1, status:'sem_endereco', geoContext:'N/A', address:'Não Localizado', uf:'SP', cidadeKey:'sao_paulo', bairroKey:'centro', isSemEndereco:true, politicasGlobais: pols, habitacoes:[{complemento:'Sem Habitação',pessoas:[{nome:`Cidadão SN ${i}`,cpf:'***.000.***-**',pendenciaType:rnd()<0.5?'com_registro':'sem_registro',rejeitado:false}]}]});
+        }
+
+        // ==========================================
+        // 3. LÓGICA DO MAPA E CLUSTERS
+        // ==========================================
+        window.isPointActive = function(pt) {
+            // NOVO: Filtro Global de Política Setorial
+            const polGlobalSelect = document.getElementById('select-global-politica');
+            if (polGlobalSelect && polGlobalSelect.value !== 'todas') {
+                if (!pt.politicasGlobais || !pt.politicasGlobais.includes(polGlobalSelect.value)) {
+                    return false;
+                }
+            }
+
+            if (pt.isSemEndereco || pt.lat===null) { if (window.currentView==='consulta') return window.currentGlobalMatches.size>0 && window.currentGlobalMatches.has(pt.id); return false; }
+            
+            if (window.currentView === 'politicas') {
+                const polId = document.getElementById('select-politica')?.value;
+                if (!polId) return true; 
+                const pol = window.politicas.find(p => p.id == polId);
+                if (!pol) return true;
+                
+                if (pol.alvo === 'risco') return pt.geoContext === 'risco' || pt.geoContext === 'risco_ambiental';
+                if (pol.alvo === 'pendentes') return pt.status === 'pendente';
+                return true; 
+            }
+
+            const chkVal = document.getElementById('chk-validado');
+            const v = chkVal ? chkVal.checked : true;
+            const chkPen = document.getElementById('chk-pendente');
+            const p = chkPen ? chkPen.checked : true;
+            const chkNao = document.getElementById('chk-nao-declarado');
+            const n = chkNao ? chkNao.checked : false;
+            
+            const chkSem = document.getElementById('chk-sem-comprovante');
+            const sc = chkSem ? chkSem.checked : true;
+            const chkCom = document.getElementById('chk-comp-sem-val');
+            const cv = chkCom ? chkCom.checked : true;
+
+            if(window.currentView==='pendencias'){ 
+                if(pt.status!=='pendente')return false; let hm=false; 
+                pt.habitacoes.forEach(h=>h.pessoas.forEach(pe=>{if(pe.pendenciaType==='sem_comprovante'&&sc)hm=true;if(pe.pendenciaType==='comprovante_sem_validacao'&&cv)hm=true;})); 
+                return hm; 
+            }
+            else if(window.currentView==='consulta'){ 
+                if(window.currentGlobalMatches.size>0) return window.currentGlobalMatches.has(pt.id); 
+                const lbl = document.getElementById('consulta-resultados-label');
+                if(lbl && lbl.innerText==='Nenhuma busca iniciada') return (pt.status==='validado'&&v)||(pt.status==='pendente'&&p)||(pt.status==='nao_declarado'&&n); 
+                return false; 
+            }
+            else return (pt.status==='validado'&&v)||(pt.status==='pendente'&&p)||(pt.status==='nao_declarado'&&n);
+        }
+
+        const mCG = L.markerClusterGroup({
+            showCoverageOnHover: false, maxClusterRadius: 60,
+            iconCreateFunction: function(c) {
+                let tp=0,v=0,p=0,n=0; c.getAllChildMarkers().forEach(m=>{tp+=m.options.population; if(m.options.status==='validado')v++;else if(m.options.status==='pendente')p++;else n++;});
+                let tc=v>0&&p===0&&n===0?'cluster-theme-validado':(p>0&&v===0&&n===0?'cluster-theme-pendente':(n>0&&v===0&&p===0?'cluster-theme-nao-declarado':'cluster-theme-mixed'));
+                
+                if (window.currentView === 'politicas') tc = 'cluster-theme-mixed';
+
+                let sClass = tp > 5000 ? 'cluster-high' : (tp > 500 ? 'cluster-medium' : 'cluster-low');
+                let dNum = tp >= 1000 ? (tp/1000).toFixed(1).replace('.0','') + 'k' : tp;
+                return L.divIcon({html:`<div>${dNum}</div>`,className:`custom-cluster ${sClass} ${tc}`,iconSize:null});
+            }
+        });
+
+        window.renderMarkers = function() {
+            mCG.clearLayers(); let mAs=[];
+            window.allMarkersData.forEach(pt=>{
+                if(window.isPointActive(pt)){
+                    let col = {b:'#334155', f:'#475569'}; 
+                    if (window.currentView !== 'politicas') {
+                        col=pt.status==='validado'?{b:'#0d9488',f:'#14b8a6'}:(pt.status==='pendente'?{b:'#d97706',f:'#f59e0b'}:{b:'#e11d48',f:'#f43f5e'});
+                    }
+                    let mk=L.circleMarker([pt.lat,pt.lng],{population:pt.population,status:pt.status,radius:pt.population<=6?4:8,color:col.b,fillColor:col.f,weight:1,fillOpacity:0.9});
+                    pt.markerRef=mk; mk.bindPopup(`<div class="text-xs font-bold p-1">${pt.address}</div>`); mAs.push(mk);
+                }
+            }); mCG.addLayers(mAs);
+        }
+        map.addLayer(mCG);
+
+        // ==========================================
+        // 4. TRANSIÇÕES DE VISÃO (MENUS) E DROPDOWNS
+        // ==========================================
+        window.toggleView = function(view) {
+            window.currentView = view;
+            const f1=document.getElementById('frame1'), fP=document.getElementById('frame-pendencias'), fC=document.getElementById('frame-consulta'), fCz=document.getElementById('frame-cruzamento'), fPol=document.getElementById('frame-politicas'), f2=document.getElementById('frame2-original'), f3=document.getElementById('frame3-original');
+            document.getElementById('map-floating-controls').classList.remove('hidden'); document.getElementById('filter-checkboxes').classList.add('hidden'); document.getElementById('filter-pendencias').classList.add('hidden');
+            fP.classList.remove('flex'); fP.classList.add('hidden'); fC.classList.remove('flex'); fC.classList.add('hidden'); fCz.classList.remove('flex'); fCz.classList.add('hidden'); fPol.classList.remove('flex'); fPol.classList.add('hidden'); f2.classList.add('hidden'); f3.classList.add('hidden');
+            
+            if(view==='pendencias'){ f1.style.width='40%'; fP.classList.remove('hidden'); fP.classList.add('flex'); document.getElementById('filter-pendencias').classList.remove('hidden'); document.getElementById('pendencias-conteudo-lista').classList.remove('hidden'); document.getElementById('pendencias-conteudo-lista').classList.add('flex'); document.getElementById('pendencias-conteudo-validacao').classList.add('hidden'); document.getElementById('pendencias-conteudo-validacao').classList.remove('flex'); } 
+            else if(view==='consulta') { f1.style.width='40%'; fC.classList.remove('hidden'); fC.classList.add('flex'); document.getElementById('map-floating-controls').classList.add('hidden'); if(document.getElementById('busca-uf').options.length === 1) { const buscaUfSelect = document.getElementById('busca-uf'); Object.keys(geoDatabase).forEach(ufKey => { let opt = document.createElement('option'); opt.value = ufKey; opt.textContent = geoDatabase[ufKey].name; buscaUfSelect.appendChild(opt); }); } } 
+            else if(view==='cruzamento') { f1.style.width='40%'; fCz.classList.remove('hidden'); fCz.classList.add('flex'); document.getElementById('map-floating-controls').classList.add('hidden'); }
+            else if(view==='politicas') { f1.style.width='40%'; fPol.classList.remove('hidden'); fPol.classList.add('flex'); document.getElementById('map-floating-controls').classList.add('hidden'); window.renderSelectPoliticas(); window.carregarPolitica(); }
+            else { f1.style.width='45%'; f2.classList.remove('hidden'); f3.classList.remove('hidden'); document.getElementById('filter-checkboxes').classList.remove('hidden'); }
+            setTimeout(()=>{map.invalidateSize(); window.renderMarkers(); window.triggerDashboardCalculations();},300);
+        };
+
+        window.atualizarCidadesConsulta = function() {
+            const ufSelect = document.getElementById('busca-uf'); const citySelect = document.getElementById('busca-cidade'); const nbhdSelect = document.getElementById('busca-bairro');
+            citySelect.innerHTML = '<option value="">Município - Todos</option>'; nbhdSelect.innerHTML = '<option value="">Bairro - Todos</option>'; nbhdSelect.disabled = true;
+            if (ufSelect.value) {
+                citySelect.disabled = false; const ufData = geoDatabase[ufSelect.value];
+                map.flyTo([ufData.lat, ufData.lng], ufData.zoom, { duration: 1.5 });
+                Object.keys(ufData.cities).forEach(k => { let opt = document.createElement('option'); opt.value = k; opt.textContent = ufData.cities[k].name; citySelect.appendChild(opt); });
+            } else { citySelect.disabled = true; }
+        };
+
+        window.atualizarBairrosConsulta = function() {
+            const ufSelect = document.getElementById('busca-uf'); const citySelect = document.getElementById('busca-cidade'); const nbhdSelect = document.getElementById('busca-bairro');
+            nbhdSelect.innerHTML = '<option value="">Bairro - Todos</option>';
+            if (citySelect.value) {
+                nbhdSelect.disabled = false; const cityData = geoDatabase[ufSelect.value].cities[citySelect.value];
+                map.flyTo([cityData.lat, cityData.lng], cityData.zoom, { duration: 1.5 });
+                Object.keys(cityData.neighborhoods).forEach(k => { let opt = document.createElement('option'); opt.value = k; opt.textContent = cityData.neighborhoods[k].name; nbhdSelect.appendChild(opt); });
+            } else { nbhdSelect.disabled = true; }
+        };
+
+        window.voarParaBairroConsulta = function() {
+            const ufSelect = document.getElementById('busca-uf'); const citySelect = document.getElementById('busca-cidade'); const nbhdSelect = document.getElementById('busca-bairro');
+            if (nbhdSelect.value) {
+                const nbData = geoDatabase[ufSelect.value].cities[citySelect.value].neighborhoods[nbhdSelect.value];
+                map.flyTo([nbData.lat, nbData.lng], nbData.zoom, { duration: 1.5 });
+            }
+        };
+
+        // ==========================================
+        // 5. DETALHES E VALIDAÇÃO DA HABITAÇÃO (Módulo de Correção)
+        // ==========================================
+        window.abrirDetalhe = function(ptId, habComplemento = null) {
+            window.detailMode = { active: true, ptId: ptId, habId: habComplemento };
+            const pt = window.allMarkersData[ptId];
+            map.flyTo([pt.lat, pt.lng], 19, { duration: 1.5 });
+            setTimeout(() => { if(pt.markerRef) pt.markerRef.openPopup(); }, 1500);
+
+            if(window.currentView === 'pendencias') {
+                document.getElementById('btn-voltar-pendencias').setAttribute('onclick', 'window.fecharDetalhe()');
+                document.getElementById('btn-voltar-pendencias').innerHTML = '<span>← Voltar à Lista</span>';
+                document.getElementById('titulo-pendencias').innerText = 'Detalhes do Endereço';
+                document.getElementById('subtitulo-pendencias').innerText = 'Gerenciamento individual de moradores';
+                document.getElementById('controles-lista-pendencias').classList.add('hidden');
+                window.triggerDashboardCalculations();
+            }
+        }
+
+        window.fecharDetalhe = function() {
+            window.detailMode = { active: false, ptId: null, habId: null };
+            document.getElementById('btn-voltar-pendencias').setAttribute('onclick', "window.toggleView('dashboard')");
+            document.getElementById('btn-voltar-pendencias').innerHTML = '<span>← Voltar ao Dashboard</span>';
+            document.getElementById('titulo-pendencias').innerText = 'Gestão de Pendências';
+            document.getElementById('subtitulo-pendencias').innerText = 'Sincronizado com os itens visíveis no mapa';
+            document.getElementById('controles-lista-pendencias').classList.remove('hidden');
+            window.triggerDashboardCalculations(); 
+        }
+
+        window.abrirValidacao = function(itemId) {
+            window.currentValidationItemId = itemId;
+            const parts = itemId.split('-'); const type = parts[0]; const ptId = parseInt(parts[1]); const pt = window.allMarkersData[ptId];
+            let pessoasAlvo = [];
+            
+            if (type === 'const') { pt.habitacoes.forEach(h => h.pessoas.forEach(p => { if (p.pendenciaType === 'comprovante_sem_validacao') pessoasAlvo.push(p); })); }
+            else if (type === 'hab') { const hIdx = parseInt(parts[2]); pt.habitacoes[hIdx].pessoas.forEach(p => { if (p.pendenciaType === 'comprovante_sem_validacao') pessoasAlvo.push(p); }); }
+            else if (type === 'pes' || type === 'detalhe') { const hIdx = parseInt(parts[2]); const pIdx = parseInt(parts[3]); pessoasAlvo.push(pt.habitacoes[hIdx].pessoas[pIdx]); }
+
+            document.getElementById('val-nome').innerHTML = `👤 ${pessoasAlvo.map(p => p.nome).join(', ')}`;
+            document.getElementById('val-cpf').innerHTML = `CPF(s): ${pessoasAlvo.map(p => p.cpf).join(', ')}`;
+            
+            let hIdxStr = null; if (type === 'hab' || type === 'pes' || type === 'detalhe') hIdxStr = parts[2];
+            const compl = hIdxStr ? ` - ${pt.habitacoes[parseInt(hIdxStr)].complemento}` : '';
+            document.getElementById('val-endereco').innerHTML = `📍 ${pt.address}${compl}`;
+
+            document.getElementById('val-action-buttons').classList.remove('hidden'); document.getElementById('val-rejeicao-panel').classList.add('hidden'); document.getElementById('val-feedback-panel').classList.add('hidden');
+            document.getElementById('pendencias-conteudo-lista').classList.add('hidden'); document.getElementById('pendencias-conteudo-lista').classList.remove('flex');
+            document.getElementById('pendencias-conteudo-validacao').classList.remove('hidden'); document.getElementById('pendencias-conteudo-validacao').classList.add('flex');
+        };
+
+        window.fecharValidacao = function() {
+            document.getElementById('pendencias-conteudo-validacao').classList.add('hidden'); document.getElementById('pendencias-conteudo-validacao').classList.remove('flex');
+            document.getElementById('pendencias-conteudo-lista').classList.remove('hidden'); document.getElementById('pendencias-conteudo-lista').classList.add('flex');
+            window.triggerDashboardCalculations(); 
+        };
+
+        window.confirmarValidacao = function() {
+            document.getElementById('val-action-buttons').classList.add('hidden');
+            const panel = document.getElementById('val-feedback-panel'); panel.classList.remove('hidden');
+            panel.className = "mt-4 p-5 bg-slate-100 border border-slate-200 rounded-lg flex flex-col items-center justify-center gap-3";
+            panel.innerHTML = '<div class="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div><span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Processando validação...</span>';
+            setTimeout(() => {
+                panel.className = "mt-4 p-5 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col items-center justify-center gap-2 expand-panel";
+                panel.innerHTML = '<span class="text-emerald-500 text-3xl font-bold">✔️</span><span class="text-xs font-black text-emerald-700 uppercase tracking-widest mt-1">Endereço validado com sucesso!</span>';
+                setTimeout(() => { window.aplicarMudancaDeStatusNaBase(window.currentValidationItemId, null); window.fecharValidacao(); }, 1500);
+            }, 1000);
+        };
+
+        window.rejeitarValidacao = function() {
+            document.getElementById('val-action-buttons').classList.add('hidden');
+            const rejPanel = document.getElementById('val-rejeicao-panel'); rejPanel.classList.remove('hidden');
+            let shuffled = [...window.CANAIS_COMUNICACAO].sort(() => 0.5 - Math.random()); let canais = shuffled.slice(0, 3);
+            document.getElementById('val-rejeicao-canais').innerHTML = canais.map(c => `<label class="flex items-center gap-1.5 text-[9px] font-bold text-slate-700 cursor-pointer bg-white px-2 py-1.5 rounded border border-rose-200 hover:border-rose-400 transition-colors"><input type="checkbox" class="accent-rose-500 w-3 h-3" onchange="window.checkValRejeicao()"> ${c}</label>`).join('');
+        };
+        
+        window.cancelarRejeicao = function() { document.getElementById('val-action-buttons').classList.remove('hidden'); document.getElementById('val-rejeicao-panel').classList.add('hidden'); document.getElementById('btn-confirmar-rejeicao').classList.add('hidden'); };
+        window.checkValRejeicao = function() { const checks = document.getElementById('val-rejeicao-canais').querySelectorAll('input[type="checkbox"]'); const btn = document.getElementById('btn-confirmar-rejeicao'); if(Array.from(checks).some(c => c.checked)) btn.classList.remove('hidden'); else btn.classList.add('hidden'); };
+
+        window.enviarNotificacaoRejeicao = function() {
+            document.getElementById('val-rejeicao-panel').classList.add('hidden');
+            const panel = document.getElementById('val-feedback-panel'); panel.classList.remove('hidden');
+            panel.className = "mt-4 p-5 bg-slate-100 border border-slate-200 rounded-lg flex flex-col items-center justify-center gap-3";
+            panel.innerHTML = '<div class="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin"></div><span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Enviando notificação...</span>';
+            setTimeout(() => {
+                panel.className = "mt-4 p-5 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col items-center justify-center gap-2 expand-panel";
+                panel.innerHTML = '<span class="text-emerald-500 text-3xl font-bold">✔️</span><span class="text-xs font-black text-emerald-700 uppercase tracking-widest mt-1">Notificação enviada com sucesso!</span>';
+                setTimeout(() => { window.aplicarMudancaDeStatusNaBase(window.currentValidationItemId, 'rejeitado'); window.fecharValidacao(); }, 1500);
+            }, 1000);
+        };
+
+        window.aplicarMudancaDeStatusNaBase = function(itemId, novaPendencia) {
+            const parts = itemId.split('-'); const type = parts[0]; const ptId = parseInt(parts[1]); const pt = window.allMarkersData[ptId];
+            let pessoasAlvo = [];
+            if (type === 'const') { pt.habitacoes.forEach(h => h.pessoas.forEach(p => { if (p.pendenciaType === 'comprovante_sem_validacao') pessoasAlvo.push(p); })); }
+            else if (type === 'hab') { const hIdx = parseInt(parts[2]); pt.habitacoes[hIdx].pessoas.forEach(p => { if (p.pendenciaType === 'comprovante_sem_validacao') pessoasAlvo.push(p); }); }
+            else { const hIdx = parseInt(parts[2]); const pIdx = parseInt(parts[3]); pessoasAlvo.push(pt.habitacoes[hIdx].pessoas[pIdx]); }
+
+            if (novaPendencia === 'rejeitado') { pessoasAlvo.forEach(p => { p.pendenciaType = 'comprovante_sem_validacao'; p.rejeitado = true; }); } 
+            else { pessoasAlvo.forEach(p => { p.pendenciaType = 'comprovante_residencia'; p.rejeitado = false; }); }
+
+            let hasSemComp = false; let hasCompSemVal = false;
+            pt.habitacoes.forEach(h => h.pessoas.forEach(p => { if(p.pendenciaType === 'sem_comprovante') hasSemComp = true; if(p.pendenciaType === 'comprovante_sem_validacao') hasCompSemVal = true; }));
+            pt.hasSemComp = hasSemComp; pt.hasCompSemVal = hasCompSemVal;
+            if (!hasSemComp && !hasCompSemVal) pt.status = 'validado'; 
+            window.renderMarkers(); 
+        };
+
+        // ==========================================
+        // 6. AÇÕES EM LOTE E BOTÕES DE SOLICITAÇÃO
+        // ==========================================
+        window.toggleRecordSelection = function(checkbox) { if (checkbox.checked) { window.selectedRecords.add(checkbox.value); checkbox.closest('.group').classList.add('bg-indigo-50'); } else { window.selectedRecords.delete(checkbox.value); checkbox.closest('.group').classList.remove('bg-indigo-50'); } window.updateBulkMenuState(); };
+        window.toggleSelectAll = function(mainCheckbox) { const checkboxes = document.querySelectorAll('.record-checkbox'); checkboxes.forEach(chk => { chk.checked = mainCheckbox.checked; if (mainCheckbox.checked) { window.selectedRecords.add(chk.value); chk.closest('.group').classList.add('bg-indigo-50'); } else { window.selectedRecords.delete(chk.value); chk.closest('.group').classList.remove('bg-indigo-50'); } }); window.updateBulkMenuState(); };
+        window.updateBulkMenuState = function() {
+            const count = window.selectedRecords.size; const countEl = document.getElementById('bulk-count'); if (countEl) countEl.innerText = count === 1 ? '1 Selecionado' : `${count} Selecionados`;
+            const menu = document.getElementById('bulk-actions-menu'); const selectAllChk = document.getElementById('chk-select-all');
+            if (menu) { if (count > 0) menu.classList.remove('opacity-50', 'pointer-events-none'); else menu.classList.add('opacity-50', 'pointer-events-none'); }
+            if (selectAllChk) { const totalCheckboxes = document.querySelectorAll('.record-checkbox').length; selectAllChk.checked = count > 0 && count === totalCheckboxes; selectAllChk.indeterminate = count > 0 && count < totalCheckboxes; }
+        };
+
+        window.toggleGroupChecks = function(parent, groupClass) { document.querySelectorAll('.' + groupClass).forEach(c => c.checked = parent.checked); }
+        window.checkParent = function(parentId, groupClass) { document.getElementById(parentId).checked = Array.from(document.querySelectorAll('.' + groupClass)).some(c => c.checked); }
+
+        function getActionState(id) { if (!window.stateSolicitacoes[id]) { let shuffled = [...window.CANAIS_COMUNICACAO].sort(() => 0.5 - Math.random()); window.stateSolicitacoes[id] = { status: 'idle', canais: shuffled.slice(0, 3), selected: [] }; } return window.stateSolicitacoes[id]; }
+        window.toggleSolicitar = function(event, id) { event.stopPropagation(); const state = getActionState(id); if (state.status === 'idle') state.status = 'selecting'; else if (state.status === 'selecting') state.status = 'idle'; window.triggerDashboardCalculations(); };
+        window.toggleCanal = function(event, id, canal) { event.stopPropagation(); const state = getActionState(id); const idx = state.selected.indexOf(canal); if (idx > -1) state.selected.splice(idx, 1); else state.selected.push(canal); const btn = document.getElementById(`btn-send-${id}`); if (btn) { if (state.selected.length > 0) btn.classList.remove('hidden'); else btn.classList.add('hidden'); } };
+        window.fecharPainelSolicitar = function(event, id) { event.stopPropagation(); getActionState(id).status = 'idle'; window.triggerDashboardCalculations(); };
+        window.enviarSolicitacao = function(event, id) { event.stopPropagation(); const state = getActionState(id); state.status = 'loading'; window.triggerDashboardCalculations(); setTimeout(() => { state.status = 'success'; window.triggerDashboardCalculations(); setTimeout(() => { state.status = 'sent'; window.triggerDashboardCalculations(); }, 2000); }, 1500); };
+
+        window.buildActionBlock = function(id, pendenciaType, tooltipContext = '') {
+            if (pendenciaType === 'comprovante_sem_validacao') { return { btnHtml: `<button title="Validar o comprovante de ${tooltipContext}" onclick="event.stopPropagation(); window.abrirValidacao('${id}');" class="flex items-center justify-center w-7 h-7 rounded-full border border-orange-400 bg-white hover:bg-orange-50 cursor-pointer transition-all hover:scale-110 shadow-sm shrink-0"><div class="w-3 h-3 bg-emerald-400 rounded-sm flex items-center justify-center text-white font-black text-[9px]">✓</div></button>`, panelHtml: '' }; }
+            const state = getActionState(id); let btnHtml = ''; let panelHtml = '';
+            if (state.status === 'sent') btnHtml = `<div title="Solicitação enviada e registrada com sucesso" class="flex items-center justify-center w-7 h-7 bg-emerald-100 border border-emerald-400 text-emerald-600 rounded-full shadow-sm shrink-0 text-xs cursor-default" onclick="event.stopPropagation();">✔️</div>`;
+            else btnHtml = `<button title="Solicitar comprovante a ${tooltipContext}" onclick="window.toggleSolicitar(event, '${id}')" class="flex items-center justify-center w-7 h-7 bg-white border border-amber-400 text-blue-500 rounded-full hover:bg-amber-100 transition-all shadow-sm cursor-pointer shrink-0 text-xs hover:scale-110 ${state.status === 'selecting' ? 'ring-2 ring-amber-300' : ''}">📤</button>`;
+
+            if (state.status === 'selecting') {
+                panelHtml = `<div class="mt-2 p-3 bg-slate-50 border-t border-slate-200 w-full expand-panel cursor-default w-full" onclick="event.stopPropagation()">
+                        <div class="text-[9px] font-bold text-slate-600 mb-2">Canal de envio para solicitação:</div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">${state.canais.map(c => `<label class="flex items-center gap-1.5 text-[9px] font-bold text-slate-700 cursor-pointer bg-white px-2 py-1 rounded border border-slate-200 hover:border-amber-300 transition-colors"><input type="checkbox" class="accent-amber-500 w-3 h-3" onchange="window.toggleCanal(event, '${id}', '${c}')" ${state.selected.includes(c) ? 'checked' : ''}> ${c}</label>`).join('')}</div>
+                        <div class="flex justify-end gap-2 items-center"><button onclick="window.fecharPainelSolicitar(event, '${id}')" class="px-2 py-1 bg-transparent text-slate-500 rounded text-[9px] font-bold uppercase hover:bg-slate-200 transition-colors">Cancelar</button><button id="btn-send-${id}" onclick="window.enviarSolicitacao(event, '${id}')" class="${state.selected.length > 0 ? '' : 'hidden'} px-3 py-1 bg-amber-500 text-white rounded text-[9px] font-bold uppercase tracking-wider hover:bg-amber-600 transition-colors shadow-sm">Confirmar</button></div>
+                    </div>`;
+            } else if (state.status === 'loading') { panelHtml = `<div class="mt-2 p-3 bg-slate-50 border-t border-slate-200 w-full flex items-center justify-center gap-2 expand-panel cursor-default" onclick="event.stopPropagation()"><div class="w-4 h-4 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div><div class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Processando envio...</div></div>`; } 
+            else if (state.status === 'success') { panelHtml = `<div class="mt-2 p-2 bg-emerald-50 border-t border-emerald-200 w-full flex items-center justify-center gap-2 expand-panel cursor-default" onclick="event.stopPropagation()"><span class="text-emerald-500 text-sm font-bold leading-none">✔️</span><div class="text-[9px] font-bold text-emerald-700 uppercase tracking-widest">Enviado com sucesso!</div></div>`; }
+            return { btnHtml, panelHtml };
+        }
+
+        // ==========================================
+        // 7. CÁLCULO E RENDERIZAÇÃO DAS LISTAS / KPI
+        // ==========================================
+        window.triggerDashboardCalculations = function() {
+            if (window.currentView === 'dashboard') window.updateDashboardOriginal();
+            else if (window.currentView === 'pendencias') { if (window.detailMode.active) window.renderDetalheList(); else window.updateDashboardPendencias(); } 
+            else if (window.currentView === 'consulta') { window.renderConsultaList(); }
+            else if (window.currentView === 'politicas') { window.carregarPolitica(); }
+        };
+
+        window.updateDashboardOriginal = function() {
+            const bounds = map.getBounds();
+            let tAdd = 0, tHab = 0, semCpf = 0, uni = 0; let gc = { 'urbana': 0, 'litoranea': 0, 'ribeirinha': 0, 'risco': 0, 'risco_ambiental': 0 };
+            window.allMarkersData.forEach(pt => {
+                if (pt.isSemEndereco || pt.lat === null) return;
+                if (window.isPointActive(pt) && bounds.contains([pt.lat, pt.lng])) { tAdd++; tHab += pt.population; if (pt.status === 'nao_declarado') semCpf++; if (pt.population === 1) uni++; gc[pt.geoContext]++; }
+            });
+            document.getElementById('kpi-media-hab').innerText = tAdd > 0 ? (tHab / tAdd).toFixed(1) : "0.0";
+            document.getElementById('kpi-sem-cpf').innerText = semCpf.toLocaleString(); document.getElementById('kpi-unipessoal').innerText = uni.toLocaleString();
+            let dL = "N/A", dC = "bg-slate-100 text-slate-500";
+            if (tAdd > 0) {
+                if (tAdd > 1000) { dL = "Altíssima"; dC = "bg-rose-100 text-rose-700"; } else if (tAdd > 400) { dL = "Alta"; dC = "bg-orange-100 text-orange-700"; }
+                else if (tAdd > 100) { dL = "Média"; dC = "bg-indigo-100 text-indigo-700"; } else { dL = "Baixa"; dC = "bg-teal-100 text-teal-700"; }
+            }
+            const kD = document.getElementById('kpi-densidade'); if(kD) { kD.innerText = dL; kD.className = `text-[10px] mt-1 font-black px-1.5 py-0.5 rounded w-max ${dC}`; }
+            const iG = ['urbana', 'litoranea', 'ribeirinha', 'risco', 'ambiental'], kG = ['urbana', 'litoranea', 'ribeirinha', 'risco', 'risco_ambiental']; 
+            kG.forEach((key, i) => { let pct = tAdd > 0 ? Math.round((gc[key] / tAdd) * 100) : 0; let elPct = document.getElementById(`pct-${iG[i]}`); if(elPct) elPct.innerText = `${pct}%`; let elBar = document.getElementById(`bar-${iG[i]}`); if(elBar) elBar.style.width = `${pct}%`; });
+            let elTot = document.getElementById('total-visible-addresses'); if(elTot) elTot.innerText = `Total na região: ${tAdd.toLocaleString()} endereços`;
+        }
+
+        window.renderDetalheList = function() {
+            const pt = window.allMarkersData[window.detailMode.ptId];
+            const listContainer = document.getElementById('pendencias-list'); let listHTML = ''; let count = 0;
+            pt.habitacoes.forEach((hab, hIdx) => {
+                if (window.detailMode.habId && hab.complemento !== window.detailMode.habId) return;
+                hab.pessoas.forEach((pessoa, pIndex) => {
+                    count++; let bgClass = 'border-l-slate-300 opacity-60'; let tagsHtml = ''; let actionHtml = ''; 
+                    const itemId = `detalhe-pes-${pt.id}-${hIdx}-${pIndex}`;
+                    if (pessoa.pendenciaType) {
+                        if (pessoa.pendenciaType === 'sem_comprovante') { bgClass = 'border-l-amber-400 hover:border-amber-400 opacity-100'; tagsHtml = `<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">SEM COMPROVANTE</span>`; } 
+                        else if (pessoa.pendenciaType === 'comprovante_sem_validacao') {
+                            if (pessoa.rejeitado) { bgClass = 'border-l-rose-400 hover:border-rose-400 opacity-100'; tagsHtml = `<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">COMPROV. REJEITADO</span>`; }
+                            else { bgClass = 'border-l-orange-400 hover:border-orange-400 opacity-100'; tagsHtml = `<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">COMPROV. S/ VALIDAÇÃO</span>`; }
+                        }
+                        const action = window.buildActionBlock(itemId, pessoa.pendenciaType, pessoa.nome); actionHtml = `</div><div class="flex flex-col items-end">${action.btnHtml}</div></div>${action.panelHtml}`;
+                    } else {
+                        tagsHtml = `<span class="text-[8px] text-teal-700 bg-teal-50 border-teal-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">VALIDADO</span>`; actionHtml = `</div><div class="flex items-center"><span class="ml-4 text-teal-500 text-xl font-bold flex items-center justify-center w-8 h-8" title="Morador regular">✔️</span></div></div>`;
+                    }
+                    listHTML += `<div class="bg-white p-3.5 rounded border border-slate-200 shadow-sm transition-colors group ml-4 border-l-4 ${bgClass} flex flex-col cursor-default"><div class="flex justify-between items-start w-full"><div><div class="text-[11px] font-bold text-slate-800 flex items-center gap-1">👤 ${pessoa.nome}</div><div class="text-[10px] font-mono text-slate-500 mt-0.5 mb-1.5 flex items-center gap-2"><span class="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">CPF: ${pessoa.cpf}</span></div><div class="flex items-center gap-1.5 mt-1"><span class="text-[9px] text-slate-400 bg-slate-50 px-1 py-0.5 rounded">🚪 ${hab.complemento}</span>${tagsHtml}</div>${actionHtml}</div>`;
+                });
+            });
+            listContainer.innerHTML = `<div class="text-[11px] text-slate-500 mb-2 pl-4">🏢 Visão Interna: <strong>📍 ${pt.address}</strong></div>` + listHTML;
+            document.getElementById('pendencias-total-count').innerText = count.toLocaleString(); document.getElementById('pendencias-total-label').innerText = 'Habitantes no Endereço';
+        }
+
+        window.updateDashboardPendencias = function() {
+            const bounds = map.getBounds();
+            const showSemComp = document.getElementById('chk-sem-comprovante') ? document.getElementById('chk-sem-comprovante').checked : true;
+            const showCompSemVal = document.getElementById('chk-comp-sem-val') ? document.getElementById('chk-comp-sem-val').checked : true;
+            const arranjo = document.getElementById('select-arranjo') ? document.getElementById('select-arranjo').value : 'construcoes';
+            const listContainer = document.getElementById('pendencias-list'); if(!listContainer) return;
+
+            let countItensVisiveis = 0; let listHTML = '';
+
+            window.allMarkersData.forEach(pt => {
+                if (pt.isSemEndereco || pt.lat === null) return;
+                if (window.isPointActive(pt) && bounds.contains([pt.lat, pt.lng])) {
+                    const contextString = window.geoDicionario[pt.geoContext] || pt.geoContext;
+                    let countPessoasSem = 0; let countPessoasVal = 0; let countPessoasRej = 0; let countHabitacoesAfetadas = 0; let filteredHabitacoes = [];
+
+                    pt.habitacoes.forEach(hab => {
+                        let filteredPessoas = hab.pessoas.filter(p => {
+                            if (p.pendenciaType === 'sem_comprovante' && showSemComp) return true;
+                            if (p.pendenciaType === 'comprovante_sem_validacao' && showCompSemVal) return true;
+                            return false;
+                        });
+                        if (filteredPessoas.length > 0) {
+                            filteredHabitacoes.push({ ...hab, pessoas: filteredPessoas });
+                            filteredPessoas.forEach(p => {
+                                if (p.pendenciaType === 'sem_comprovante') countPessoasSem++;
+                                if (p.pendenciaType === 'comprovante_sem_validacao') { if (p.rejeitado) countPessoasRej++; else countPessoasVal++; }
+                            });
+                            countHabitacoesAfetadas++;
+                        }
+                    });
+
+                    let totalPessoasPendentes = countPessoasSem + countPessoasVal + countPessoasRej;
+
+                    if (totalPessoasPendentes > 0) {
+                        if (arranjo === 'construcoes') {
+                            countItensVisiveis++;
+                            if (countItensVisiveis <= 200) {
+                                let pctSem = Math.round((countPessoasSem / totalPessoasPendentes) * 100); let pctVal = 100 - pctSem; let tagsHtml = ''; let actionHtml = ''; const itemId = `const-${pt.id}`;
+                                if (countPessoasSem === totalPessoasPendentes) { 
+                                    tagsHtml = `<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% SEM COMPROVANTE</span>`;
+                                    const act = window.buildActionBlock(itemId, 'sem_comprovante', `Lote inteiro`);
+                                    actionHtml = `</div><div class="flex items-center"><div class="text-right mr-1"><span class="block text-xl font-black text-slate-700 group-hover:text-amber-600 transition-colors">${totalPessoasPendentes}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Pendentes</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                } else if (countPessoasVal === totalPessoasPendentes) { 
+                                    tagsHtml = `<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% COMPROV. S/ VALIDAÇÃO</span>`;
+                                    const act = window.buildActionBlock(itemId, 'comprovante_sem_validacao', `Lote inteiro`);
+                                    actionHtml = `</div><div class="flex items-center"><div class="text-right mr-1"><span class="block text-xl font-black text-slate-700 group-hover:text-orange-600 transition-colors">${totalPessoasPendentes}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Pendentes</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                } else if (countPessoasRej === totalPessoasPendentes) { 
+                                    tagsHtml = `<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% COMPROV. REJEITADO</span>`;
+                                    const act = window.buildActionBlock(itemId, 'comprovante_sem_validacao', true);
+                                    actionHtml = `</div><div class="flex items-center"><div class="text-right mr-1"><span class="block text-xl font-black text-slate-700 group-hover:text-rose-600 transition-colors">${totalPessoasPendentes}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Pendentes</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                } else { 
+                                    let mixTags = [];
+                                    if(countPessoasSem > 0) mixTags.push(`<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(countPessoasSem/totalPessoasPendentes*100)}% SEM COMPR.</span>`);
+                                    if(countPessoasVal > 0) mixTags.push(`<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(countPessoasVal/totalPessoasPendentes*100)}% S/ VALID.</span>`);
+                                    if(countPessoasRej > 0) mixTags.push(`<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(countPessoasRej/totalPessoasPendentes*100)}% REJEITADO</span>`);
+                                    tagsHtml = mixTags.join('');
+
+                                    actionHtml = `</div><div class="flex items-center"><div class="text-right mr-1"><span class="block text-xl font-black text-slate-700 group-hover:text-indigo-600 transition-colors">${totalPessoasPendentes}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Pendentes no lote</span></div><button title="Gerenciar Construção (Ver Moradores)" onclick="event.stopPropagation(); window.abrirDetalhe(${pt.id});" class="ml-4 flex items-center justify-center w-8 h-8 bg-white border border-indigo-300 text-indigo-600 rounded-full hover:bg-indigo-500 hover:text-white transition-all shadow-sm cursor-pointer shrink-0 text-base hover:scale-110">⚙️</button></div></div>`;
+                                }
+                                const typeLabel = pt.population <= 6 ? 'Residência Unifamiliar' : (pt.population <= 50 ? 'Edifício Múltiplo' : 'Grande Condomínio');
+                                listHTML += `<div class="bg-white p-3 rounded border border-slate-200 shadow-sm hover:border-slate-400 transition-colors group flex flex-col cursor-pointer" onclick="window.abrirDetalhe(${pt.id})"><div class="flex justify-between items-start w-full"><div><div class="text-[11px] font-bold text-slate-800 flex items-center gap-1">🏢 ${typeLabel}</div><div class="text-[10px] text-slate-500 mt-0.5 mb-1.5 pl-4">📍 ${pt.address}</div><div class="text-[9px] text-slate-500 pl-4 mb-1">🚪 Contém ${countHabitacoesAfetadas} habitação(ões) com pendências</div><div class="flex flex-wrap gap-1 pl-4"><span class="text-[8px] text-slate-500 font-bold uppercase px-1.5 py-0.5 border border-slate-200 rounded inline-block">Área ${contextString}</span>${tagsHtml}</div>${actionHtml}</div>`;
+                            }
+                        } else if (arranjo === 'habitacoes') {
+                            filteredHabitacoes.forEach((hab, hIndex) => {
+                                countItensVisiveis++;
+                                if (countItensVisiveis <= 200) {
+                                    let hSem = 0, hVal = 0, hRej = 0; hab.pessoas.forEach(p => { if (p.pendenciaType === 'sem_comprovante') hSem++; if (p.pendenciaType === 'comprovante_sem_validacao') { if(p.rejeitado) hRej++; else hVal++; } });
+                                    let hTotal = hSem + hVal + hRej; let tagsHtml = ''; let actionHtml = ''; const itemId = `hab-${pt.id}-${hIndex}`;
+                                    if (hSem === hTotal) { 
+                                        tagsHtml = `<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% SEM COMPROVANTE</span>`;
+                                        const act = window.buildActionBlock(itemId, 'sem_comprovante', `Habitação ${hab.complemento}`);
+                                        actionHtml = `</div><div class="flex items-center"><div class="text-right bg-slate-50 px-2 py-1 rounded border border-slate-100 mr-1"><span class="block text-base font-black text-slate-700 leading-none">${hTotal}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Moradores</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                    } else if (hVal === hTotal) {
+                                        tagsHtml = `<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% COMPROV. S/ VALIDAÇÃO</span>`;
+                                        const act = window.buildActionBlock(itemId, 'comprovante_sem_validacao', `Habitação ${hab.complemento}`);
+                                        actionHtml = `</div><div class="flex items-center"><div class="text-right bg-slate-50 px-2 py-1 rounded border border-slate-100 mr-1"><span class="block text-base font-black text-slate-700 leading-none">${hTotal}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Moradores</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                    } else if (hRej === hTotal) {
+                                        tagsHtml = `<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">100% COMPROV. REJEITADO</span>`;
+                                        const act = window.buildActionBlock(itemId, 'comprovante_sem_validacao', true);
+                                        actionHtml = `</div><div class="flex items-center"><div class="text-right bg-slate-50 px-2 py-1 rounded border border-slate-100 mr-1"><span class="block text-base font-black text-slate-700 leading-none">${hTotal}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Moradores</span></div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                    } else {
+                                        let mixTags = [];
+                                        if(hSem > 0) mixTags.push(`<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(hSem/hTotal*100)}% SEM COMPR.</span>`);
+                                        if(hVal > 0) mixTags.push(`<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(hVal/hTotal*100)}% S/ VALID.</span>`);
+                                        if(hRej > 0) mixTags.push(`<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">${Math.round(hRej/hTotal*100)}% REJEITADO</span>`);
+                                        tagsHtml = mixTags.join('');
+
+                                        actionHtml = `</div><div class="flex items-center"><div class="text-right bg-slate-50 px-2 py-1 rounded border border-slate-100 mr-1"><span class="block text-base font-black text-slate-700 leading-none">${hTotal}</span><span class="block text-[8px] uppercase text-slate-400 font-bold">Moradores</span></div><button title="Gerenciar Habitação" onclick="event.stopPropagation(); window.abrirDetalhe(${pt.id}, '${hab.complemento}');" class="ml-4 flex items-center justify-center w-8 h-8 bg-white border border-indigo-300 text-indigo-600 rounded-full hover:bg-indigo-500 hover:text-white transition-all shadow-sm cursor-pointer shrink-0 text-base hover:scale-110">⚙️</button></div></div>`;
+                                    }
+                                    listHTML += `<div class="bg-white p-3 rounded border border-slate-200 shadow-sm hover:border-slate-400 transition-colors group ml-2 border-l-4 border-l-slate-400 flex flex-col cursor-pointer" onclick="window.abrirDetalhe(${pt.id}, '${hab.complemento}')"><div class="flex justify-between items-start w-full"><div><div class="text-[11px] font-bold text-slate-800 flex items-center gap-1">🚪 Habitação: ${hab.complemento}</div><div class="text-[10px] text-slate-500 mt-0.5 mb-1.5 pl-4">🏢 📍 ${pt.address}</div><div class="flex flex-wrap gap-1 pl-4">${tagsHtml}</div>${actionHtml}</div>`;
+                                }
+                            });
+                        }
+                        else if (arranjo === 'pessoas') {
+                            filteredHabitacoes.forEach((hab, hIdx) => {
+                                hab.pessoas.forEach((pessoa, pIndex) => {
+                                    let include = false;
+                                    if (pessoa.pendenciaType === 'sem_comprovante' && showSemComp) include = true;
+                                    if ((pessoa.pendenciaType === 'comprovante_sem_validacao' || pessoa.pendenciaType === 'comprovante_pendente') && showCompSemVal) include = true;
+
+                                    if (include) {
+                                        countItensVisiveis++;
+                                        if (countItensVisiveis <= 200) {
+                                            let tagsHtml = ''; let actionHtml = ''; let bgClass = ''; const itemId = `pes-${pt.id}-${hIdx}-${pIndex}`;
+                                            if (pessoa.pendenciaType === 'sem_comprovante') {
+                                                bgClass = 'border-l-amber-400 hover:border-amber-400'; tagsHtml = `<span class="text-[8px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">SEM COMPROVANTE</span>`;
+                                                const act = window.buildActionBlock(itemId, 'sem_comprovante', `${pessoa.nome}`); actionHtml = `</div><div class="flex flex-col items-end"><div class="text-right mr-1 mb-1">${tagsHtml}</div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                            } else {
+                                                if (pessoa.rejeitado) {
+                                                    bgClass = 'border-l-rose-400 hover:border-rose-400'; tagsHtml = `<span class="text-[8px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">COMPROV. REJEITADO</span>`;
+                                                } else {
+                                                    bgClass = 'border-l-orange-400 hover:border-orange-400'; tagsHtml = `<span class="text-[8px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded inline-block">COMPROV. S/ VALIDAÇÃO</span>`;
+                                                }
+                                                const act = window.buildActionBlock(itemId, 'comprovante_sem_validacao', pessoa.rejeitado); actionHtml = `</div><div class="flex flex-col items-end"><div class="text-right mr-1 mb-1">${tagsHtml}</div>${act.btnHtml}</div></div>${act.panelHtml}`;
+                                            }
+                                            listHTML += `<div class="bg-white p-3.5 rounded border border-slate-200 shadow-sm hover:border-slate-400 transition-colors group ml-4 border-l-4 ${bgClass} flex flex-col cursor-default"><div class="flex justify-between items-start w-full"><div><div class="text-[11px] font-bold text-slate-800 flex items-center gap-1">👤 ${pessoa.nome}</div><div class="text-[10px] font-mono text-slate-500 mt-0.5 mb-1.5 flex items-center gap-2"><span class="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">CPF: ${pessoa.cpf}</span></div><div class="text-[9px] text-slate-400 mt-1 pl-4">🚪 ${hab.complemento} <br> 🏢 📍 ${pt.address}</div>${actionHtml}</div>`;
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    }
+                }
+            });
+
+            if (countItensVisiveis > 200) listHTML += `<div class="text-center p-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">+ ${countItensVisiveis - 200} registros ocultos na visualização atual do mapa.</div>`;
+            else if (countItensVisiveis === 0) listHTML = `<div class="text-center p-8 text-xs font-semibold text-slate-400 border border-dashed border-slate-300 rounded">Nenhum registro pendente neste nível.</div>`;
+
+            listContainer.innerHTML = listHTML;
+            document.getElementById('pendencias-total-count').innerText = countItensVisiveis.toLocaleString();
+            let labelType = arranjo === 'construcoes' ? 'Construções Pendentes' : (arranjo === 'habitacoes' ? 'Habitações Pendentes' : 'Pessoas Pendentes');
+            document.getElementById('pendencias-total-label').innerText = labelType;
+        }
+
+        // ==========================================
+        // 8. CONSULTA GERAL / BUSCA E FILTROS (INBOX)
+        // ==========================================
+        window.toggleMainFilters = function() {
+            const content = document.getElementById('content-main-filters'); const icon = document.getElementById('icon-main-filters');
+            if (content.classList.contains('hidden')) { content.classList.remove('hidden'); icon.classList.add('rotate-180'); } 
+            else { content.classList.add('hidden'); icon.classList.remove('rotate-180'); }
+        };
+
+        window.toggleSubFilter = function(contentId, iconId) {
+            const content = document.getElementById(contentId); const icon = document.getElementById(iconId);
+            if (content.classList.contains('hidden')) { content.classList.remove('hidden'); content.classList.add('flex'); icon.classList.add('rotate-180'); } 
+            else { content.classList.add('hidden'); content.classList.remove('flex'); icon.classList.remove('rotate-180'); }
+        };
+
+        window.limparBusca = function() {
+            document.querySelectorAll('#frame-consulta input[type="text"]').forEach(el => el.value = '');
+            document.getElementById('busca-uf').value = ''; document.getElementById('busca-cidade').value = ''; document.getElementById('busca-cidade').disabled = true; document.getElementById('busca-bairro').value = ''; document.getElementById('busca-bairro').disabled = true;
+            document.getElementById('chk-cons-validado').checked = true; document.getElementById('chk-cons-pendente').checked = true; document.getElementById('chk-cons-nao-vinculado').checked = false; document.getElementById('chk-cons-sem-endereco').checked = false;
+            document.querySelectorAll('.grp-val, .grp-pen').forEach(c => c.checked = true); document.querySelectorAll('.grp-sem').forEach(c => c.checked = false);
+            window.currentGlobalMatches.clear(); window.selectedRecords.clear(); window.realizarBuscaGlobal();
+        };
+
+        let debounceConsulta;
+        window.debounceBusca = function() { clearTimeout(debounceConsulta); debounceConsulta = setTimeout(() => { window.realizarBuscaGlobal(); }, 400); };
+
+        function getConsultaFilters() {
+            return {
+                valUf: document.getElementById('busca-uf').value, valCid: document.getElementById('busca-cidade').value, valBai: document.getElementById('busca-bairro').value,
+                valEnd: document.getElementById('busca-endereco').value.toLowerCase().trim(), valNome: document.getElementById('busca-nome').value.toLowerCase().trim(), valCpf: document.getElementById('busca-cpf').value.replace(/\D/g, ''),
+                showVal: document.getElementById('chk-cons-validado').checked, fValComp: document.getElementById('chk-val-comp').checked, fValAuto: document.getElementById('chk-val-auto').checked, fValVisita: document.getElementById('chk-val-visita').checked,
+                showPen: document.getElementById('chk-cons-pendente').checked, fPenSem: document.getElementById('chk-pen-sem').checked, fPenComp: document.getElementById('chk-pen-comp').checked,
+                showNao: document.getElementById('chk-cons-nao-vinculado').checked, showSemEnd: document.getElementById('chk-cons-sem-endereco').checked, fSemCom: document.getElementById('chk-sem-com').checked, fSemSem: document.getElementById('chk-sem-sem').checked
+            };
+        }
+
+        function matchesConsultaFilters(pt, f) {
+            if (f.valUf && pt.uf !== f.valUf) return null; if (f.valCid && pt.cidadeKey !== f.valCid) return null;
+            if (f.valBai && pt.bairroKey !== f.valBai) return null; if (f.valEnd && !pt.address.toLowerCase().includes(f.valEnd)) return null;
+
+            let hasMatch = false; let matchedPeople = [];
+            let lotMatchStatus = true; if (pt.status === 'nao_declarado' && !f.showNao) lotMatchStatus = false;
+            if (!lotMatchStatus) return null;
+
+            pt.habitacoes.forEach((hab, hIdx) => {
+                hab.pessoas.forEach((pessoa, pIdx) => {
+                    if (f.valNome && !pessoa.nome.toLowerCase().includes(f.valNome)) return;
+                    if (f.valCpf && !pessoa.cpf.replace(/\D/g, '').includes(f.valCpf)) return;
+
+                    let statusOK = false;
+                    if (pt.isSemEndereco) {
+                        if (f.showSemEnd) { if (pessoa.pendenciaType === 'com_registro' && f.fSemCom) statusOK = true; if (pessoa.pendenciaType === 'sem_registro' && f.fSemSem) statusOK = true; }
+                    } else if (pt.status === 'nao_declarado') { if (f.showNao) statusOK = true; } 
+                    else {
+                        if (pessoa.pendenciaType === null && f.showVal) statusOK = true; 
+                        else if (f.showVal && ((pessoa.pendenciaType === 'comprovante_residencia' && f.fValComp) || (pessoa.pendenciaType === 'autodeclaracao' && f.fValAuto) || (pessoa.pendenciaType === 'visita_local' && f.fValVisita))) statusOK = true;
+                        else if (f.showPen && ((pessoa.pendenciaType === 'sem_comprovante' && f.fPenSem) || (pessoa.pendenciaType === 'comprovante_pendente' && f.fPenComp) || (pessoa.pendenciaType === 'comprovante_sem_validacao' && f.fPenComp))) statusOK = true;
+                    }
+                    if (statusOK) { hasMatch = true; matchedPeople.push({ hab, hIdx, pessoa, pIdx }); }
+                });
+            });
+            return hasMatch ? matchedPeople : null;
+        }
+
+        window.realizarBuscaGlobal = function() {
+            const f = getConsultaFilters(); const listContainer = document.getElementById('consulta-list'); const labelContainer = document.getElementById('consulta-resultados-label');
+            let isTextSearch = f.valEnd !== '' || f.valNome !== '' || f.valCpf !== '';
+
+            if (!(f.valUf || f.valCid || f.valBai || f.valEnd || f.valNome || f.valCpf || f.showVal || f.showPen || f.showNao || f.showSemEnd)) {
+                labelContainer.innerText = 'Nenhuma busca iniciada'; listContainer.innerHTML = `<div class="flex flex-col items-center justify-center py-10 opacity-50 bg-white border border-slate-200 rounded-lg shadow-sm"><div class="text-4xl mb-2">🔎</div><div class="text-sm font-bold text-slate-500">Utilize os campos acima para filtrar a base</div></div>`;
+                window.currentGlobalMatches.clear(); window.renderMarkers(); return;
+            }
+
+            labelContainer.innerText = 'Processando busca global...';
+            listContainer.innerHTML = '<div class="p-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg shadow-sm"><div class="w-6 h-6 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>';
+
+            setTimeout(() => {
+                let bounds = L.latLngBounds(); let hasGeographicMatches = false; window.currentGlobalMatches.clear();
+                window.allMarkersData.forEach(pt => {
+                    const matches = matchesConsultaFilters(pt, f);
+                    if (matches) { window.currentGlobalMatches.add(pt.id); if (!pt.isSemEndereco && pt.lat !== null) { bounds.extend([pt.lat, pt.lng]); hasGeographicMatches = true; } }
+                });
+                window.renderMarkers(); 
+                if (isTextSearch && hasGeographicMatches && bounds.isValid()) { map.flyToBounds(bounds, { padding: [50, 50], maxZoom: 18, duration: 1.2 }); } 
+                else { window.renderConsultaList(); }
+            }, 100);
+        };
+
+        window.renderConsultaList = function() {
+            const f = getConsultaFilters(); const listContainer = document.getElementById('consulta-list'); const labelContainer = document.getElementById('consulta-resultados-label');
+            if (!(f.valUf || f.valCid || f.valBai || f.valEnd || f.valNome || f.valCpf || f.showVal || f.showPen || f.showNao || f.showSemEnd)) return;
+
+            let bounds = map.getBounds(); let html = ''; let count = 0;
+
+            window.allMarkersData.forEach(pt => {
+                if (window.currentGlobalMatches.has(pt.id)) {
+                    if (pt.isSemEndereco || bounds.contains([pt.lat, pt.lng])) {
+                        const matches = matchesConsultaFilters(pt, f); 
+                        if (matches) {
+                            matches.forEach(m => {
+                                count++;
+                                if (count <= 250) {
+                                    let bgClass = ''; let statusTag = ''; let col1Text = 'text-slate-800';
+                                    if (pt.isSemEndereco) {
+                                        bgClass = 'border-l-2 border-slate-400 bg-slate-50'; col1Text = 'text-slate-500'; let tStr = m.pessoa.pendenciaType === 'com_registro' ? 'COM REGISTRO' : 'SEM REGISTRO';
+                                        statusTag = `<span class="text-[9px] text-slate-700 bg-slate-200 font-bold uppercase px-1.5 py-0.5 border border-slate-300 rounded">SEM END. (${tStr})</span>`;
+                                    } else if (pt.status === 'nao_declarado') {
+                                        bgClass = 'border-l-2 border-rose-400'; statusTag = `<span class="text-[9px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded">CEP NÃO VINCULADO</span>`;
+                                    } else if (m.pessoa.pendenciaType === 'sem_comprovante') {
+                                        bgClass = 'border-l-2 border-amber-400'; statusTag = `<span class="text-[9px] text-amber-700 bg-amber-50 border-amber-200 font-bold uppercase px-1.5 py-0.5 border rounded">SEM COMPROVANTE</span>`;
+                                    } else if (m.pessoa.pendenciaType === 'comprovante_pendente' || m.pessoa.pendenciaType === 'comprovante_sem_validacao') {
+                                        if (m.pessoa.rejeitado) { bgClass = 'border-l-2 border-rose-400'; statusTag = `<span class="text-[9px] text-rose-700 bg-rose-50 border-rose-200 font-bold uppercase px-1.5 py-0.5 border rounded">REJEITADO</span>`; } 
+                                        else { bgClass = 'border-l-2 border-orange-400'; statusTag = `<span class="text-[9px] text-orange-700 bg-orange-50 border-orange-200 font-bold uppercase px-1.5 py-0.5 border rounded">S/ VALIDAÇÃO</span>`; }
+                                    } else {
+                                        bgClass = 'border-l-2 border-teal-400'; let tStr = m.pessoa.pendenciaType ? m.pessoa.pendenciaType.replace('_', ' ') : 'VALIDADO';
+                                        statusTag = `<span class="text-[9px] text-teal-700 bg-teal-50 border-teal-200 font-bold uppercase px-1.5 py-0.5 border rounded" title="${tStr}">VALIDADO</span>`;
+                                    }
+
+                                    let nomeHighlight = f.valNome ? m.pessoa.nome.replace(new RegExp(f.valNome, 'gi'), match => `<mark class="bg-indigo-100 text-indigo-800 rounded px-0.5">${match}</mark>`) : m.pessoa.nome;
+                                    let endHighlight = f.valEnd ? pt.address.replace(new RegExp(f.valEnd, 'gi'), match => `<mark class="bg-indigo-100 rounded px-0.5">${match}</mark>`) : pt.address;
+                                    let locText = pt.isSemEndereco ? "Sem localidade vinculada" : (geoDatabase[pt.uf] ? `${geoDatabase[pt.uf].cities[pt.cidadeKey].neighborhoods[pt.bairroKey].name}, ${pt.uf}` : "Desconhecido");
+                                    let clickAction = pt.isSemEndereco ? "" : `onclick="window.abrirDetalheConsulta(${pt.id})"`;
+                                    let hoverClass = pt.isSemEndereco ? "cursor-default" : "cursor-pointer hover:-translate-y-0.5 hover:bg-indigo-50";
+
+                                    let itemId = `${pt.id}-${m.hIdx}-${m.pIdx}`; let isChecked = window.selectedRecords.has(itemId) ? 'checked' : ''; let rowBg = window.selectedRecords.has(itemId) ? 'bg-indigo-50' : 'bg-white hover:bg-slate-50';
+
+                                    html += `
+                                        <div class="group flex items-center py-2.5 px-1 border-b border-slate-100 transition-colors ${rowBg} ${hoverClass} ${bgClass} text-[10px]">
+                                            <div class="px-3 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()"><input type="checkbox" class="record-checkbox accent-indigo-600 w-4 h-4 rounded cursor-pointer border-slate-300" value="${itemId}" onchange="window.toggleRecordSelection(this)" ${isChecked}></div>
+                                            <div class="flex flex-1 items-center" ${clickAction}>
+                                                <div class="flex items-baseline gap-2 w-[30%] shrink-0 px-3 truncate border-r border-slate-100"><span class="font-bold ${col1Text} truncate flex-1" title="${m.pessoa.nome}">${nomeHighlight}</span><span class="font-mono text-slate-400 shrink-0">${m.pessoa.cpf}</span></div>
+                                                <div class="flex-1 truncate text-slate-600 px-3 flex items-center gap-1.5 border-r border-slate-100"><span class="font-bold text-slate-700 shrink-0 border border-slate-200 bg-slate-50 px-1 rounded">${m.hab.complemento}</span><span class="truncate" title="${pt.address}">${endHighlight}</span><span class="opacity-40 shrink-0">-</span><span class="truncate shrink-0">${locText}</span></div>
+                                                <div class="flex items-center justify-between w-[22%] shrink-0 px-3">${statusTag}${!pt.isSemEndereco ? `<span class="font-bold text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap tracking-wide ml-2">Abrir ↗</span>` : '<span></span>'}</div>
+                                            </div>
+                                        </div>`;
+                                }
+                            });
+                        }
+                    }
+                }
+            });
+
+            let wrapHTML = '';
+            if (count > 0) {
+                wrapHTML = `
+                    <div class="flex flex-col border border-slate-200 rounded-lg bg-white shadow-sm overflow-hidden mb-10">
+                        <div class="flex items-center justify-between p-2.5 bg-slate-50 border-b border-slate-200">
+                            <div class="flex items-center gap-3 px-3"><input type="checkbox" id="chk-select-all" class="accent-indigo-600 w-4 h-4 rounded cursor-pointer border-slate-300" onchange="window.toggleSelectAll(this)"> <span id="bulk-count" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">0 Selecionados</span></div>
+                            <div class="flex gap-2 opacity-50 pointer-events-none transition-opacity" id="bulk-actions-menu">
+                                <button class="bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 px-3 py-1.5 rounded text-[9px] font-bold uppercase flex items-center gap-1.5 shadow-sm transition-colors"><span class="text-amber-500 text-xs">📤</span> Solicitar Lote</button>
+                                <button class="bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 px-3 py-1.5 rounded text-[9px] font-bold uppercase flex items-center gap-1.5 shadow-sm transition-colors"><span class="text-emerald-500 text-xs">✅</span> Validar Lote</button>
+                                <button class="bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 px-3 py-1.5 rounded text-[9px] font-bold uppercase flex items-center gap-1.5 shadow-sm transition-colors"><span class="text-rose-500 text-xs">❌</span> Rejeitar Lote</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center py-2 px-1 bg-white border-b border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                            <div class="w-10 shrink-0 px-3"></div><div class="w-[30%] px-3 border-r border-transparent">Cidadão / CPF</div><div class="flex-1 px-3 border-r border-transparent">Habitação / Endereço / Localidade</div><div class="w-[22%] px-3">Status do Cadastro</div>
+                        </div>
+                        <div class="flex flex-col">${html}</div>
+                    </div>`;
+            }
+
+            if (count > 250) wrapHTML += `<div class="text-center p-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 border border-slate-200 rounded-lg -mt-8">+ ${count - 250} resultados ocultos na visualização atual do mapa.</div>`;
+            else if (count === 0) wrapHTML = `<div class="text-center p-8 text-xs font-semibold text-slate-400 bg-white border border-slate-200 rounded-lg shadow-sm">Nenhum cidadão compatível com a busca nesta área do mapa.</div>`;
+
+            listContainer.innerHTML = wrapHTML; labelContainer.innerText = `${count} Resultados Visíveis na Tela`; window.updateBulkMenuState();
+        };
+
+        window.abrirDetalheConsulta = function(ptId) { window.toggleView('pendencias'); setTimeout(() => { window.abrirDetalhe(ptId); }, 100); };
+
+        // ==========================================
+        // 9. CRUZAMENTO DE BASES E PROCESSAMENTO LOTE
+        // ==========================================
+        window.simularUpload = function() {
+            const step1 = document.getElementById('cruz-step-1'); const loader = document.getElementById('cruz-loader'); const text = document.getElementById('cruz-loader-text'); const step2 = document.getElementById('cruz-step-2');
+            step1.classList.remove('flex'); step1.classList.add('hidden'); loader.classList.remove('hidden'); loader.classList.add('flex'); text.innerText = "Simulando Leitura de Arquivo...";
+            setTimeout(() => { loader.classList.remove('flex'); loader.classList.add('hidden'); step2.classList.remove('hidden'); step2.classList.add('flex'); }, 1200);
+        };
+
+        window.resetarCruzamento = function() {
+            window.cruzamentoAtivo = null;
+            document.getElementById('cruz-step-4').classList.add('hidden'); document.getElementById('cruz-step-4').classList.remove('flex');
+            document.getElementById('cruz-step-3').classList.add('hidden'); document.getElementById('cruz-step-3').classList.remove('flex');
+            document.getElementById('cruz-step-2').classList.add('hidden'); document.getElementById('cruz-step-2').classList.remove('flex');
+            document.getElementById('cruz-step-1').classList.remove('hidden'); document.getElementById('cruz-step-1').classList.add('flex');
+        };
+
+        window.voltarStepCruzamento = function() {
+            document.getElementById('cruz-step-3').classList.add('hidden'); document.getElementById('cruz-step-3').classList.remove('flex');
+            document.getElementById('cruz-step-2').classList.remove('hidden'); document.getElementById('cruz-step-2').classList.add('flex');
+        };
+
+        window.prepararCruzamento = function(acao) {
+            window.cruzamentoAtivo = acao;
+            const step2 = document.getElementById('cruz-step-2'); const loader = document.getElementById('cruz-loader'); const text = document.getElementById('cruz-loader-text'); const step3 = document.getElementById('cruz-step-3');
+            step2.classList.remove('flex'); step2.classList.add('hidden'); loader.classList.remove('hidden'); loader.classList.add('flex'); text.innerText = "Processando Lógica de Cruzamento...";
+            setTimeout(() => { gerarPreviewCruzamento(acao); loader.classList.remove('flex'); loader.classList.add('hidden'); step3.classList.remove('hidden'); step3.classList.add('flex'); }, 1500);
+        };
+
+        function gerarPreviewCruzamento(acao) {
+            const title = document.getElementById('cruz-preview-title'); const kpis = document.getElementById('cruz-kpis'); const table = document.getElementById('cruz-table-preview'); const btnExec = document.getElementById('lbl-executar-cruz');
+            let kpiHtml = ''; let tableHtml = '';
+
+            if (acao === 'validacao') {
+                title.innerText = 'Auditoria e Validação em Lote'; btnExec.innerText = 'Confirmar Validação de 120 Registros'; document.getElementById('btn-executar-cruz').className = "px-6 py-2.5 bg-emerald-600 text-white font-bold text-[11px] rounded hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-2";
+                kpiHtml = `<div class="bg-slate-50 p-3 border border-slate-200 rounded-lg"><div class="text-[9px] text-slate-500 uppercase font-bold">Lidos</div><div class="text-xl font-bold text-slate-800">500</div></div><div class="bg-emerald-50 p-3 border border-emerald-200 rounded-lg"><div class="text-[9px] text-emerald-600 uppercase font-bold">Matches (P/ Validar)</div><div class="text-xl font-bold text-emerald-600">120</div></div><div class="bg-rose-50 p-3 border border-rose-200 rounded-lg"><div class="text-[9px] text-rose-600 uppercase font-bold">Divergentes</div><div class="text-xl font-bold text-rose-600">380</div></div>`;
+                tableHtml = `<div class="flex text-[9px] font-bold text-slate-400 bg-white p-2 border-b border-slate-200 uppercase"><div class="w-[30%] px-2">Arquivo Externo</div><div class="flex-1 px-2">Nosso Cadastro</div><div class="w-[25%] px-2 text-right">Ação Sugerida</div></div>
+                    ${[1,2,3,4,5].map(i => `<div class="flex items-center p-2 border-b border-slate-100 bg-white text-[10px]"><div class="w-[30%] px-2"><span class="font-bold text-slate-700">João Silva ${i}</span><br><span class="text-slate-400">CPF ***.123.***-**</span></div><div class="flex-1 px-2 text-slate-600"><span class="bg-amber-100 text-amber-700 px-1 rounded text-[8px] mr-1">Pendente</span> Rua SP, Lote ${10+i}</div><div class="w-[25%] px-2 text-right"><span class="text-emerald-600 font-bold bg-emerald-50 px-2 py-1 rounded border border-emerald-200">➔ Tornar Validado</span></div></div>`).join('')}`;
+            } else if (acao === 'exclusao') {
+                title.innerText = 'Higienização (Exclusão em Lote)'; btnExec.innerText = 'Confirmar Exclusão de 40 Registros'; document.getElementById('btn-executar-cruz').className = "px-6 py-2.5 bg-rose-600 text-white font-bold text-[11px] rounded hover:bg-rose-700 transition-colors shadow-sm flex items-center gap-2";
+                kpiHtml = `<div class="bg-slate-50 p-3 border border-slate-200 rounded-lg"><div class="text-[9px] text-slate-500 uppercase font-bold">Óbitos Listados</div><div class="text-xl font-bold text-slate-800">1.200</div></div><div class="bg-rose-50 p-3 border border-rose-200 rounded-lg"><div class="text-[9px] text-rose-600 uppercase font-bold">Encontrados no CNEFE</div><div class="text-xl font-bold text-rose-600">40</div></div><div class="bg-slate-50 p-3 border border-slate-200 rounded-lg"><div class="text-[9px] text-slate-500 uppercase font-bold">Não Constam</div><div class="text-xl font-bold text-slate-800">1.160</div></div>`;
+                tableHtml = `<div class="flex text-[9px] font-bold text-slate-400 bg-white p-2 border-b border-slate-200 uppercase"><div class="w-[30%] px-2">Cidadão Afetado</div><div class="flex-1 px-2">Localização</div><div class="w-[25%] px-2 text-right">Ação Sugerida</div></div>
+                    ${[1,2,3].map(i => `<div class="flex items-center p-2 border-b border-slate-100 bg-white text-[10px]"><div class="w-[30%] px-2"><span class="font-bold text-slate-700">Maria Oliveira ${i}</span><br><span class="text-slate-400">CPF ***.999.***-**</span></div><div class="flex-1 px-2 text-slate-600">Rua RJ, Lote ${50+i}</div><div class="w-[25%] px-2 text-right"><span class="text-rose-600 font-bold bg-rose-50 px-2 py-1 rounded border border-rose-200">➔ Excluir Registro</span></div></div>`).join('')}`;
+            } else if (acao === 'insercao') {
+                title.innerText = 'Inserção de Novos Loteamentos'; btnExec.innerText = 'Importar 25 Novos Endereços'; document.getElementById('btn-executar-cruz').className = "px-6 py-2.5 bg-indigo-600 text-white font-bold text-[11px] rounded hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2";
+                kpiHtml = `<div class="bg-indigo-50 p-3 border border-indigo-200 rounded-lg"><div class="text-[9px] text-indigo-600 uppercase font-bold">Novos Lotes</div><div class="text-xl font-bold text-indigo-600">25</div></div><div class="bg-slate-50 p-3 border border-slate-200 rounded-lg"><div class="text-[9px] text-slate-500 uppercase font-bold">Famílias Estimadas</div><div class="text-xl font-bold text-slate-800">32</div></div><div class="bg-slate-50 p-3 border border-slate-200 rounded-lg"><div class="text-[9px] text-slate-500 uppercase font-bold">Conflitos na Base</div><div class="text-xl font-bold text-slate-800">0</div></div>`;
+                tableHtml = `<div class="flex text-[9px] font-bold text-slate-400 bg-white p-2 border-b border-slate-200 uppercase"><div class="flex-1 px-2">Novo Lote / Coordenada</div><div class="w-[30%] px-2 text-right">Ação Sugerida</div></div>
+                    ${[1,2,3].map(i => `<div class="flex items-center p-2 border-b border-slate-100 bg-white text-[10px]"><div class="flex-1 px-2"><span class="font-bold text-slate-700">Loteamento Novo Viver, Quadra ${i}</span><br><span class="text-slate-400">Lat: -23.512, Lng: -46.6${i}1</span></div><div class="w-[30%] px-2 text-right"><span class="text-indigo-600 font-bold bg-indigo-50 px-2 py-1 rounded border border-indigo-200">➔ Criar no Mapa</span></div></div>`).join('')}`;
+            } else {
+                title.innerText = 'Enriquecimento de Base'; btnExec.innerText = 'Confirmar Cruzamento'; document.getElementById('btn-executar-cruz').className = "px-6 py-2.5 bg-indigo-600 text-white font-bold text-[11px] rounded hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2";
+                kpiHtml = `<div class="col-span-3 bg-slate-50 p-3 border border-slate-200 rounded-lg text-center"><div class="text-slate-500">Mapeamento pronto para exportação.</div></div>`;
+                tableHtml = `<div class="p-4 text-center text-xs text-slate-400">Sem preview de visualização para esta ação. Apenas download disponível.</div>`;
+            }
+            kpis.innerHTML = kpiHtml; table.innerHTML = tableHtml;
+        }
+
+        document.getElementById('btn-executar-cruz').addEventListener('click', function() {
+            const step3 = document.getElementById('cruz-step-3'); const loader = document.getElementById('cruz-loader'); const text = document.getElementById('cruz-loader-text'); const step4 = document.getElementById('cruz-step-4');
+            step3.classList.remove('flex'); step3.classList.add('hidden'); loader.classList.remove('hidden'); loader.classList.add('flex'); text.innerText = "Aplicando mudanças no banco de dados...";
+
+            setTimeout(() => {
+                if (window.cruzamentoAtivo === 'validacao') {
+                    let changed = 0;
+                    window.allMarkersData.forEach(pt => {
+                        if (pt.status === 'pendente' && changed < 120) {
+                            pt.status = 'validado'; pt.hasSemComp = false; pt.hasCompSemVal = false;
+                            pt.habitacoes.forEach(h => h.pessoas.forEach(p => { p.pendenciaType = 'comprovante_residencia'; p.rejeitado = false; }));
+                            changed++;
+                        }
+                    });
+                } else if (window.cruzamentoAtivo === 'exclusao') {
+                    window.allMarkersData.splice(-40, 40);
+                } else if (window.cruzamentoAtivo === 'insercao') {
+                    window.genData(-23.54, -46.62, 25, 0.05, 'Loteamento Novo Viver', 'SP', 'sao_paulo', 'centro');
+                }
+                window.renderMarkers(); window.triggerDashboardCalculations();
+                loader.classList.remove('flex'); loader.classList.add('hidden'); step4.classList.remove('hidden'); step4.classList.add('flex');
+            }, 2000);
+        });
+
+        // ==========================================
+        // 10. GESTÃO DE POLÍTICAS PÚBLICAS
+        // ==========================================
+        window.renderSelectPoliticas = function() {
+            const select = document.getElementById('select-politica');
+            let html = `<option value="">-- Escolha uma política para gerenciar --</option>`;
+            window.politicas.forEach(pol => { html += `<option value="${pol.id}">${pol.nome}</option>`; });
+            select.innerHTML = html;
+        };
+
+        window.abrirModalNovaPolitica = function() { document.getElementById('modal-nova-politica').classList.remove('hidden'); };
+
+        window.fecharModalNovaPolitica = function() {
+            document.getElementById('modal-nova-politica').classList.add('hidden');
+            document.getElementById('nova-pol-nome').value = ''; document.getElementById('nova-pol-alvo').value = 'todos'; document.querySelectorAll('.req-chk').forEach(c => c.checked = false);
+        };
+
+        window.salvarNovaPolitica = function() {
+            const nome = document.getElementById('nova-pol-nome').value.trim(); const alvo = document.getElementById('nova-pol-alvo').value; const reqs = Array.from(document.querySelectorAll('.req-chk')).filter(c => c.checked).map(c => c.value);
+            if (!nome) { alert('Dê um nome para a política.'); return; }
+            const novaPol = { id: window.politicas.length + 1, nome: nome, alvo: alvo, requisitos: reqs }; window.politicas.push(novaPol);
+            window.renderSelectPoliticas(); document.getElementById('select-politica').value = novaPol.id; window.fecharModalNovaPolitica(); window.carregarPolitica();
+        };
+
+        window.carregarPolitica = function() {
+            const polId = document.getElementById('select-politica').value; const painelVazio = document.getElementById('painel-politica-vazio'); const painelDetalhes = document.getElementById('painel-detalhes-politica');
+            if (!polId) { painelVazio.classList.remove('hidden'); painelVazio.classList.add('flex'); painelDetalhes.classList.add('hidden'); painelDetalhes.classList.remove('flex'); window.renderMarkers(); return; }
+            
+            painelVazio.classList.add('hidden'); painelVazio.classList.remove('flex'); painelDetalhes.classList.remove('hidden'); painelDetalhes.classList.add('flex');
+            
+            const pol = window.politicas.find(p => p.id == polId); document.getElementById('lbl-politica-nome').innerText = pol.nome;
+            let desc = "Público-alvo: Todos os cidadãos.";
+            if (pol.alvo === 'risco') desc = "Público-alvo: Famílias residentes em áreas de risco mapeado."; else if (pol.alvo === 'pendentes') desc = "Público-alvo: Cidadãos com pendência documental.";
+            document.getElementById('lbl-politica-desc').innerText = desc;
+            
+            let reqs = pol.requisitos.length > 0 ? pol.requisitos.join(' • ') : "Nenhum requisito extra obrigatório";
+            document.getElementById('lbl-req-obrigatorios').innerText = "Exigências: " + reqs;
+            
+            let html = ''; let count = 0; let bounds = L.latLngBounds();
+            
+            window.allMarkersData.forEach(pt => {
+                if (window.isPointActive(pt) && pt.lat !== null && !pt.isSemEndereco) {
+                    bounds.extend([pt.lat, pt.lng]);
+                    pt.habitacoes.forEach((hab, hIdx) => {
+                        hab.pessoas.forEach((pessoa, pIdx) => {
+                            count++;
+                            if (count <= 250) {
+                                let stBadge = pessoa.pendenciaType === null 
+                                    ? `<span class="bg-emerald-50 text-teal-700 px-1.5 py-0.5 rounded font-bold text-[8px] border border-teal-200">VALIDADO</span>` 
+                                    : `<span class="bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded font-bold text-[8px] border border-amber-200">PENDENTE</span>`;
+                                
+                                html += `
+                                <div class="flex items-center py-2.5 px-3 border-b border-slate-100 transition-colors bg-white hover:bg-blue-50 text-[10px] group">
+                                    <div class="flex items-baseline gap-2 w-[35%] shrink-0 pr-3 truncate border-r border-slate-100">
+                                        <span class="font-bold text-slate-800 truncate flex-1">${pessoa.nome}</span><span class="font-mono text-slate-400 shrink-0">${pessoa.cpf}</span>
+                                    </div>
+                                    <div class="flex-1 truncate text-slate-600 px-3 flex items-center gap-1.5 border-r border-slate-100">
+                                        <span class="font-bold text-slate-700 bg-slate-50 px-1 rounded border border-slate-200">${hab.complemento}</span><span class="truncate">${pt.address}</span>
+                                    </div>
+                                    <div class="w-[25%] pl-3 flex justify-between items-center">
+                                        ${stBadge}
+                                        <button class="text-blue-600 hover:text-blue-800 font-bold bg-blue-50 border border-blue-200 px-2 py-1 rounded transition-colors opacity-0 group-hover:opacity-100 shadow-sm" onclick="event.stopPropagation(); alert('Notificação de exigência de política enviada para ${pessoa.nome}.');">Notificar</button>
+                                    </div>
+                                </div>`;
+                            }
+                        });
+                    });
+                }
+            });
+            
+            if (count === 0) html = `<div class="p-8 text-center text-xs font-medium text-slate-500 bg-slate-50 rounded border border-dashed border-slate-300">Nenhum cidadão atende aos critérios desta política na área visualizada.</div>`;
+            else if (count > 250) html += `<div class="p-3 text-center text-[10px] font-bold text-slate-400 uppercase bg-slate-50 border-t border-slate-200">+ ${count - 250} registros ocultos.</div>`;
+            
+            document.getElementById('lista-politica-cidadaos').innerHTML = html;
+            document.getElementById('lbl-politica-count').innerText = count.toLocaleString();
+            
+            window.renderMarkers();
+            if (count > 0 && bounds.isValid()) {
+                // Ao carregar a política, voa para abraçar todas as pessoas elegíveis
+                map.flyToBounds(bounds, { padding: [50, 50], maxZoom: 18, duration: 1.2 });
+            }
+        };
+
+        // ==========================================
+        // 11. EVENTOS DO MAPA E INICIALIZAÇÃO GERAL
+        // ==========================================
+        map.on('moveend', window.triggerDashboardCalculations);
+        map.on('zoomend', window.triggerDashboardCalculations);
+
+        const chkNao = document.getElementById('chk-nao-declarado'); const chkVal = document.getElementById('chk-validado'); const chkPen = document.getElementById('chk-pendente');
+        chkNao.addEventListener('change', function(e) { if(e.target.checked){ chkVal.checked=false; chkPen.checked=false; } window.renderMarkers(); window.triggerDashboardCalculations(); });
+        function handleNormalChecks(e) { if(e.target.checked) chkNao.checked = false; window.renderMarkers(); window.triggerDashboardCalculations(); }
+        chkVal.addEventListener('change', handleNormalChecks); chkPen.addEventListener('change', handleNormalChecks);
+
+        window.aplicarPerfilAcesso = function() {
+            const perfil = document.getElementById('select-global-perfil').value;
+            const btnConsulta = document.getElementById('btn-menu-consulta');
+            const btnPendencias = document.getElementById('btn-menu-pendencias');
+            const btnCruzamento = document.getElementById('btn-menu-cruzamento');
+            const btnPoliticas = document.getElementById('btn-menu-politicas');
+
+            // Resetamos todos para visíveis por padrão
+            btnConsulta.classList.remove('hidden'); btnPendencias.classList.remove('hidden');
+            btnCruzamento.classList.remove('hidden'); btnPoliticas.classList.remove('hidden');
+
+            // Aplica as regras de negócio para esconder menus de acordo com o perfil
+            if (perfil === 'gestor') {
+                btnCruzamento.classList.add('hidden');
+            } else if (perfil === 'tecnico') {
+                btnCruzamento.classList.add('hidden');
+                btnPoliticas.classList.add('hidden');
+            } else if (perfil === 'balcao') {
+                btnCruzamento.classList.add('hidden');
+                btnPoliticas.classList.add('hidden');
+                btnPendencias.classList.add('hidden');
+            }
+            
+            // Segurança da interface: Se o usuário estiver em uma tela que acabou de perder acesso, volta pro dashboard
+            if (perfil === 'gestor' && window.currentView === 'cruzamento') window.toggleView('dashboard');
+            if (perfil === 'tecnico' && (window.currentView === 'cruzamento' || window.currentView === 'politicas')) window.toggleView('dashboard');
+            if (perfil === 'balcao' && window.currentView !== 'dashboard' && window.currentView !== 'consulta') window.toggleView('dashboard');
+        };
+
+        window.aplicarFiltroPoliticaGlobal = function() {
+            // Recarrega mapa e recalcula todos os números baseados na nova política selecionada
+            window.renderMarkers();
+            window.triggerDashboardCalculations();
+        };
+
+        setTimeout(() => { 
+            map.invalidateSize(); 
+            window.renderMarkers(); 
+            window.triggerDashboardCalculations(); 
+            window.renderSelectPoliticas();
+            window.aplicarPerfilAcesso();
+        }, 500); 
+
+    </script>
+</body>
+</html>
